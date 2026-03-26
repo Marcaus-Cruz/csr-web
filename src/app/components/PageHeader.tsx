@@ -9,7 +9,7 @@ export default function PageHeader() {
   const router = useRouter();
   const session = useSession();
 
-  const isAuthenticated = session.status === "authenticated";
+  const isAuthenticated = session.status !== "unauthenticated";
 
   const buttonMap = isAuthenticated
     ? {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { v4 as uuid } from "uuid";
 import type { CSRUser } from "../api/auth/[...nextauth]/options";
 import { removeDuplicateHits } from "../lib/hitlistUtils";
@@ -38,9 +38,22 @@ export default function HitListEdit() {
   const session = useSession();
   const user = session.data?.user as CSRUser;
 
-  const ownerHitlist = user?.hitlist || [];
+  const [hitlist, setHitlist] = useState<Hitlist>([]);
 
-  const [hitlist, setHitlist] = useState<Hitlist>(ownerHitlist);
+  useEffect(() => {
+    async function fetchHitlist() {
+      try {
+        const res = await fetch("/api/hitlist");
+        const data = await res.json();
+        setHitlist(data.hitlist || []);
+      } catch (error) {
+        console.error("Failed to fetch hitlist:", error);
+      }
+    }
+    if (user?.id) {
+      fetchHitlist();
+    }
+  }, [user?.id]);
   const [isAdding, setIsAdding] = useState(false);
   const [newHitlistItem, setNewHitlistItem] = useState<Hit>({
     id: uuid(),
@@ -105,6 +118,7 @@ export default function HitListEdit() {
                   (item) => item.id !== placeToHit.id
                 );
                 setHitlist(newHitlist);
+                session.update({ hitlist: newHitlist });
                 await writeToHitlist(user.id, newHitlist);
               }}
             >
