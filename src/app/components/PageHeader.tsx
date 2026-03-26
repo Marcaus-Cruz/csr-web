@@ -20,8 +20,6 @@ export default function PageHeader() {
       }
     : {
         home: "Home",
-        login: "Login",
-        signup: "Sign Up",
       };
 
   return (
