@@ -14,7 +14,7 @@ export default function HomePage() {
           Get ready to streamline your reviews
         </h2>
         <div className="options">
-          <button className="btn btn-signup" onClick={() => signIn("google")}>
+          <button className="btn btn-signup" onClick={() => signIn("google", { callbackUrl: "/reviews" })}>
             Continue with Google
           </button>
 

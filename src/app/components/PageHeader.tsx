@@ -33,7 +33,7 @@ export default function PageHeader() {
             className="btn standard"
             key={key}
             onClick={() =>
-              key === "logout" ? signOut() : router.push(`/${key}`)
+              key === "logout" ? signOut({ callbackUrl: "/home" }) : router.push(`/${key}`)
             }
           >
             {text}
