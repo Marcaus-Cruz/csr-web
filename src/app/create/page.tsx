@@ -5,7 +5,6 @@ import {
   BASE_CATEGORIES,
   BASE_CATEGORIES_IDS,
 } from "@/app/types/category.types";
-import { ValueOf } from "next/dist/shared/lib/constants";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { v4 as uuid } from "uuid";
@@ -13,7 +12,7 @@ import { withAuth } from "../lib/withAuth";
 import type { DynamoReview } from "../lib/dynamoReviews";
 import { useSession } from "next-auth/react";
 import type { CSRUser } from "../api/auth/[...nextauth]/options";
-import { CHICKEN_EMOJIS, CONSTANT_HASHTAGS } from "../reviews/[id]/page";
+import { CHICKEN_EMOJIS, CONSTANT_HASHTAGS } from "../lib/constants";
 import "./createPage.css";
 
 function CreateNewReview() {
@@ -215,14 +214,17 @@ function CreateNewReview() {
   );
 }
 
-export default withAuth(CreateNewReview);
+const ProtectedCreateNewReview = withAuth(CreateNewReview);
+export default function Page() {
+  return <ProtectedCreateNewReview />;
+}
 
 type CategoryItemProps = {
   currentCategory: CategoryType;
   updateCategories: (updater: (prev: CategoryType[]) => CategoryType[]) => void;
 };
 
-export function CategoryItem({
+function CategoryItem({
   currentCategory,
   updateCategories,
 }: CategoryItemProps) {
@@ -293,14 +295,14 @@ type RatingItemProps = {
   updateCategories: (updater: (prev: CategoryType[]) => CategoryType[]) => void;
 };
 
-export function RatingItem({
+function RatingItem({
   rating,
   categoryId,
   updateCategories,
 }: RatingItemProps) {
   const updateRatingField = (
     field: keyof RatingType,
-    value: ValueOf<RatingType>
+    value: string | number
   ) => {
     updateCategories((previousCategories) => {
       const updatedCategories = [...previousCategories];
@@ -312,7 +314,8 @@ export function RatingItem({
         (existingRating) => existingRating.id === rating.id
       );
       if (!updatedRating) return previousCategories;
-      updatedRating[field] = value;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (updatedRating as any)[field] = value;
       return updatedCategories;
     });
   };
@@ -380,7 +383,7 @@ function getNewCategoryItem(): CategoryType {
 }
 
 // TODO: Create into component
-export function Container({ children, className = "" }) {
+function Container({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return <div className={`container ${className}`}>{children}</div>;
 }
 

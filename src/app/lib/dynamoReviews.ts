@@ -1,5 +1,5 @@
 import { DYNAMO_DB } from "./dynamoClient";
-import { PutCommand, GetCommand, QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, GetCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import type { CategoryType } from "../types/category.types";
 
 const TABLE_NAME = "csr-reviews";

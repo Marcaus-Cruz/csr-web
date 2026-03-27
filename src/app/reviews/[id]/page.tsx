@@ -6,6 +6,7 @@ import type {
 import ReviewHitListClient from "../../components/ReviewHitlistClient";
 import { getReviewById } from "../../lib/dynamoReviews";
 import { getUserById } from "../../lib/dynamoUsers";
+import { CHICKEN_EMOJIS } from "../../lib/constants";
 import "./review.css";
 
 async function getReview(id: string) {
@@ -24,7 +25,7 @@ async function getReview(id: string) {
       ownerHitlist: owner?.hitlist || []
     };
 
-    return reviewWithHitlist as DB_REVIEW;
+    return reviewWithHitlist as unknown as DB_REVIEW;
   } catch (error) {
     console.error("Error fetching review:", error);
     return {} as DB_REVIEW;
@@ -80,15 +81,6 @@ const PREFIXES: Partial<Record<keyof DB_REVIEW | "hitlist", string>> =
     hitlist: "Here's my current hit list (in no particular order):",
   });
 
-export const CONSTANT_HASHTAGS = Object.freeze([
-  "chickiesandy",
-  "searchforthebestchickiesandyinamerica",
-]);
-
-export const CHICKEN_EMOJIS = Object.freeze({
-  full: "\u{1F414}",
-  half: "\u{1F425}",
-});
 
 function ReviewIntroText({
   sandName,

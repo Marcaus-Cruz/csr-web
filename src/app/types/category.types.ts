@@ -28,6 +28,7 @@ export type DB_REVIEW = {
   created: string;
   updated: string;
   hashtags?: string[];
+  ownerHitlist?: { id: string; name: string }[];
 };
 
 export const BASE_CATEGORIES_IDS = Object.freeze(["chicken", "sauce", "bun"]);

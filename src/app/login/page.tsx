@@ -14,8 +14,8 @@ export default function LoginPage() {
     event.preventDefault();
     try {
       router.push("/reviews"); // Change path as needed
-    } catch (err: any) {
-      setErrorMsg("Login failed: " + (err?.message || ""));
+    } catch (err: unknown) {
+      setErrorMsg("Login failed: " + (err instanceof Error ? err.message : ""));
     }
   };
 

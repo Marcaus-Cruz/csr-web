@@ -22,8 +22,8 @@ export default function SignupPage() {
       // TODO: Add user to Dynamodb
 
       router.push("/reviews");
-    } catch (error: any) {
-      setErrorMsg(error?.message || "Signup failed");
+    } catch (error: unknown) {
+      setErrorMsg(error instanceof Error ? error.message : "Signup failed");
     }
   };
 

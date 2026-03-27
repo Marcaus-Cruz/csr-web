@@ -9,7 +9,7 @@ export default function Logout() {
   useEffect(() => {
     // TODO: logout of google
     router.push("/home"); // Redirect to login page after logout
-  }, []);
+  }, [router]);
 
   return <div>Logging you out...</div>;
 }
