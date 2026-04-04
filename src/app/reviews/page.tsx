@@ -4,6 +4,8 @@ import { authOptions, type CSRUser } from "../api/auth/[...nextauth]/options";
 import { getReviewsByOwner, getAllReviews } from "../lib/dynamoReviews";
 import "./reviews.css";
 
+export const dynamic = "force-dynamic";
+
 async function getReviews() {
   try {
     console.log("[getReviews] Starting to fetch reviews...");
