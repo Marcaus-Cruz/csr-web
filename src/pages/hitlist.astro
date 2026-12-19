@@ -1,0 +1,94 @@
+---
+import Base from "@/layouts/Base.astro";
+import Icon from "@/components/Icon.astro";
+import { listHitlist } from "@/lib/data";
+
+const { supabase, user } = Astro.locals;
+const items = await listHitlist(supabase, user!.id);
+const todo = items.filter((i) => !i.hit_at);
+const hitNoReview = items.filter((i) => i.hit_at && !i.review_id);
+const error = Astro.url.searchParams.get("error");
+---
+<Base title="Hitlist">
+  <main class="shell stack page">
+    <header>
+      <h1>Hitlist</h1>
+      <p class="muted">{todo.length === 1 ? "1 spot left to hit" : `${todo.length} spots left to hit`}</p>
+    </header>
+
+    {error && <p class="notice" role="alert">{error}</p>}
+
+    <form method="post" action="/api/hitlist" class="add">
+      <input type="hidden" name="intent" value="add" />
+      <label for="name" class="sr-only">Add a spot</label>
+      <input class="field" id="name" name="name" placeholder="Add a spot to try" maxlength="80" required autocomplete="off" />
+      <button class="btn primary" type="submit">Add</button>
+    </form>
+
+    <h2 class="eyebrow">To try</h2>
+    {todo.length === 0 && <p class="muted">Nothing here yet. Add the next place you want to hit.</p>}
+    {todo.map((item) => (
+      <div class="card item">
+        <div class="grow">
+          <div class="name">{item.name}</div>
+          {item.note && <div class="muted">{item.note}</div>}
+        </div>
+        <form method="post" action="/api/hitlist">
+          <input type="hidden" name="intent" value="remove" />
+          <input type="hidden" name="id" value={item.id} />
+          <button class="btn icon plain" type="submit" aria-label={`Remove ${item.name}`}><Icon name="trash" size={18} /></button>
+        </form>
+        <form method="post" action="/api/hitlist">
+          <input type="hidden" name="intent" value="hit" />
+          <input type="hidden" name="id" value={item.id} />
+          <button class="btn icon" type="submit" aria-label={`Mark ${item.name} as hit`}><Icon name="check" size={20} /></button>
+        </form>
+      </div>
+    ))}
+
+    {hitNoReview.length > 0 && (
+      <>
+        <h2 class="eyebrow">Hit, needs a review</h2>
+        {hitNoReview.map((item) => (
+          <div class="card item done">
+            <div class="grow name">{item.name}</div>
+            <a class="btn" href={`/new?restaurant=${encodeURIComponent(item.name)}&hit=${item.id}`}>Review it</a>
+          </div>
+        ))}
+      </>
+    )}
+  </main>
+</Base>
+<style>
+  .page {
+    padding-top: 20px;
+  }
+  .add {
+    display: flex;
+    gap: 8px;
+  }
+  .add .btn {
+    min-width: 80px;
+  }
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 10px 16px;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .done {
+    background: var(--lettuce-soft);
+  }
+  .plain {
+    border-color: transparent;
+    color: var(--muted);
+  }
+</style>

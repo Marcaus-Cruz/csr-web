@@ -1,0 +1,33 @@
+---
+// "Everyone" is the public feed; "Mine" only shows for signed-in people.
+const path = Astro.url.pathname;
+const user = Astro.locals.user;
+---
+{user && (
+  <nav class="tabs" aria-label="Whose reviews">
+    <a href="/" aria-current={path === "/" ? "page" : undefined}>Everyone</a>
+    <a href="/me" aria-current={path === "/me" ? "page" : undefined}>Mine</a>
+  </nav>
+)}
+<style>
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    border: var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+  a {
+    display: grid;
+    place-items: center;
+    min-height: 40px;
+    border-radius: 10px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  a[aria-current="page"] {
+    background: var(--ink);
+    color: var(--ground);
+  }
+</style>

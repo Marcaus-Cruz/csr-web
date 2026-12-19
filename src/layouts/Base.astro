@@ -1,0 +1,32 @@
+---
+import "@/styles/global.css";
+import BottomNav from "@/components/BottomNav.astro";
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string | null;
+  nav?: boolean;
+}
+const { title, description = "Chicken sandwich reviews, rated crunch by crunch.", image, nav = true } = Astro.props;
+const fullTitle = title ? `${title} · Chicky Sandie` : "Chicky Sandie";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fff8ec" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image ?? new URL("/logo-csr.png", Astro.url).href} />
+    <meta name="twitter:card" content={image ? "summary_large_image" : "summary"} />
+    <link rel="icon" href="/favicon.ico" />
+  </head>
+  <body>
+    <slot />
+    {nav && <BottomNav />}
+  </body>
+</html>

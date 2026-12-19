@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Chicky Sandie
 
-## Getting Started
+Chicken sandwich reviews, rated crunch by crunch. Anyone can browse everyone's reviews; signing in with Google lets you post your own, keep a hitlist, and copy a ready-made caption for social posts.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- [Astro](https://astro.build) (server-rendered, TypeScript, no UI framework). Interactive bits are small `<script>` blocks.
+- [Supabase](https://supabase.com): Postgres, Google sign-in, and photo storage. Row-level security makes every table public to read and writable only by its owner.
+- Deployed on Vercel with `@astrojs/vercel`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Pages
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Path | What it is |
+| --- | --- |
+| `/` | Public feed of everyone's reviews (top rated or newest, with search). Signed-in people get an Everyone / Mine switch. |
+| `/me` | Your reviews, and sign out. |
+| `/u/:id` | Someone's public page: their reviews and hitlist. |
+| `/r/:slug` | A review, with score breakdown and "Copy caption". |
+| `/new` | Four-step review form (works without JavaScript too). |
+| `/hitlist` | Places you want to try; mark them hit, then review them. |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Setup
 
-## Learn More
+1. Create a Supabase project. In **SQL Editor**, run `supabase/migrations/20261219000000_init.sql` (or `npx supabase db push` with the CLI).
+2. In **Authentication > Sign In / Providers**, enable Google with a Google Cloud OAuth client. Add `https://<your-domain>/auth/callback` and `http://localhost:4321/auth/callback` to **Authentication > URL Configuration > Redirect URLs**.
+3. Copy `.env.example` to `.env` and fill in the project URL and publishable key (**Project Settings > API Keys**). Add the same two variables in Vercel.
+4. `npm install`, then `npm run dev`.
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `npm run dev`: local server on http://localhost:4321
+- `npm run build`: type-check and build for Vercel
+- `npm test`: unit tests for scoring, captions, form parsing and validation
+- `npm run migrate:dynamo -- reviews.json users.json`: one-off import of the old DynamoDB data (instructions at the top of `scripts/migrate-dynamo.ts`)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## How scoring works
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Each rating is 0 to 10 in half steps. A category's score is the average of its ratings. The **OG rating** averages the core categories (Chicken, Sauce, Bun); the **alt rating** averages every category, extras included. Scores are computed on the server in `src/lib/score.ts`; the browser never sends them.

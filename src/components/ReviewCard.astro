@@ -1,0 +1,52 @@
+---
+import type { FeedReview } from "@/lib/data";
+import { photoUrl } from "@/lib/supabase";
+import { formatDate } from "@/lib/format";
+
+interface Props {
+  review: FeedReview;
+  showAuthor?: boolean;
+}
+const { review, showAuthor = true } = Astro.props;
+const author = showAuthor ? review.author?.display_name : undefined;
+const src = photoUrl(Astro.locals.supabase, review.photo_path);
+---
+<a href={`/r/${review.slug}`} class="card item">
+  {src ? <img class="photo thumb" src={src} alt="" loading="lazy" width="64" height="64" /> : <span class="photo-empty thumb"><img src="/logo-csr.png" alt="" /></span>}
+  <span class="text">
+    <span class="name">{review.sandwich}</span>
+    <span class="muted">{review.restaurant} · {formatDate(review.created_at)}{author ? ` · ${author}` : ""}</span>
+  </span>
+  <span class:list={["score", { hot: review.og_score >= 8 }]} aria-label={`${review.og_score} out of 10`}>{review.og_score.toFixed(1)}</span>
+</a>
+<style>
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+  }
+  .thumb {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    flex: none;
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .muted {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .name {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>
