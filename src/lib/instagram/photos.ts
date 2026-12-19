@@ -8,8 +8,12 @@ import { InstagramError } from "./api";
 /** Folder, inside the user's own photo folder, for the short-lived JPEG copies Instagram downloads. */
 const STAGING_FOLDER = "instagram";
 
-/** A review's photos in display order. The one place that knows how reviews store photos. */
-export function reviewPhotoPaths(review: Pick<ReviewRow, "photo_path">): string[] {
+/**
+ * A review's photos in display order. The one place that knows how reviews store photos:
+ * `photos` (multi-photo reviews, photos[0] is the cover) or, on older rows, the single `photo_path`.
+ */
+export function reviewPhotoPaths(review: Pick<ReviewRow, "photo_path"> & { photos?: string[] | null }): string[] {
+  if (review.photos?.length) return review.photos;
   return review.photo_path ? [review.photo_path] : [];
 }
 
