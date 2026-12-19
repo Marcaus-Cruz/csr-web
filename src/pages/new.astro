@@ -1,0 +1,398 @@
+---
+import Base from "@/layouts/Base.astro";
+import Icon from "@/components/Icon.astro";
+import { CORE_CATEGORIES, DEFAULT_HASHTAGS } from "@/lib/review";
+
+const params = Astro.url.searchParams;
+const error = params.get("error");
+const restaurant = params.get("restaurant") ?? "";
+const hit = params.get("hit") ?? "";
+const steps = ["Basics", "Rate it", "Write it up", "Finish"];
+---
+<Base title="New review" nav={false}>
+  <form id="review-form" class="shell stack" method="post" action="/api/reviews" enctype="multipart/form-data" novalidate>
+    <header class="progress">
+      <a href="/" class="btn icon" aria-label="Cancel"><Icon name="close" size={18} /></a>
+      <div class="grow">
+        <p class="eyebrow" data-step-label>Step 1 of 4</p>
+        <div class="steps" aria-hidden="true">{steps.map((_, i) => <span data-step-dot={i} class:list={{ on: i === 0 }} />)}</div>
+      </div>
+    </header>
+
+    {error && <p class="notice" role="alert">{error}</p>}
+    <p class="notice" role="alert" data-error hidden></p>
+    <input type="hidden" name="hit" value={hit} />
+
+    <fieldset data-step="0">
+      <legend><h1>What did you eat?</h1></legend>
+      <div>
+        <label class="label" for="restaurant">Restaurant</label>
+        <input class="field" id="restaurant" name="restaurant" required maxlength="80" value={restaurant} autocomplete="off" />
+      </div>
+      <div>
+        <label class="label" for="sandwich">Sandwich</label>
+        <input class="field" id="sandwich" name="sandwich" required maxlength="80" autocomplete="off" />
+      </div>
+      <div>
+        <span class="label">Photo <span class="muted">(optional)</span></span>
+        <label class="dropzone card">
+          <img data-preview alt="" hidden />
+          <span data-drop-text>Tap to add a photo</span>
+          <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="sr-only" data-photo />
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset data-step="1">
+      <legend><h1>Rate it</h1></legend>
+      <div class="overall">
+        <span>Overall so far</span>
+        <b><span data-overall>5.0</span><small>/10</small></b>
+      </div>
+      <div class="stack" data-categories>
+        {CORE_CATEGORIES.map((cat, ci) => (
+          <section class="card pop category" data-category={ci} data-core>
+            <div class="cat-head">
+              <h2>{cat.label}</h2>
+              <input type="hidden" name={`cat.${ci}.label`} value={cat.label} />
+              <span class="score hot" data-cat-score>5.0</span>
+            </div>
+            <div data-ratings>
+              {cat.ratings.map((label, ri) => (
+                <div class="rating" data-rating>
+                  <div class="rating-head">
+                    <label for={`r-${ci}-${ri}`}>{label}</label>
+                    <output for={`r-${ci}-${ri}`} data-value>5.0</output>
+                  </div>
+                  <input type="hidden" name={`cat.${ci}.r.${ri}.label`} value={label} />
+                  <input id={`r-${ci}-${ri}`} type="range" name={`cat.${ci}.r.${ri}.value`} min="0" max="10" step="0.5" value="5" />
+                </div>
+              ))}
+            </div>
+            <button type="button" class="add-rating" data-add-rating>+ Add a rating</button>
+          </section>
+        ))}
+      </div>
+      <button type="button" class="btn ghost" data-add-extra>+ Add an extra (pickles, slaw, fries)</button>
+    </fieldset>
+
+    <fieldset data-step="2">
+      <legend><h1>Write it up</h1></legend>
+      <div>
+        <label class="label" for="intro">Intro</label>
+        <textarea class="field" id="intro" name="intro" maxlength="2000" placeholder="How did you end up here? First impressions?"></textarea>
+      </div>
+      <div>
+        <label class="label" for="remarks">Final remarks</label>
+        <textarea class="field" id="remarks" name="remarks" maxlength="4000" placeholder="Would you go back? Who is it for?"></textarea>
+      </div>
+    </fieldset>
+
+    <fieldset data-step="3">
+      <legend><h1>Finish</h1></legend>
+      <div>
+        <label class="label" for="hashtags">Hashtags</label>
+        <input class="field" id="hashtags" name="hashtags" placeholder="nashvillehot spicy" autocomplete="off" />
+        <p class="muted hint">Separate with spaces. These are always added:</p>
+        <div class="row wrap">{DEFAULT_HASHTAGS.map((t) => <span class="tag">#{t}</span>)}</div>
+      </div>
+    </fieldset>
+
+    <div class="action-bar">
+      <div>
+        <button type="button" class="btn" data-back hidden>Back</button>
+        <button type="button" class="btn primary grow" data-next hidden>Next</button>
+        <button type="submit" class="btn primary grow" data-submit>Post review</button>
+      </div>
+    </div>
+  </form>
+
+  <template id="rating-template">
+    <div class="rating" data-rating>
+      <div class="rating-head">
+        <input class="inline-input" data-name="label" placeholder="What are you rating?" aria-label="Rating name" maxlength="40" />
+        <output data-value>5.0</output>
+      </div>
+      <input type="range" data-name="value" min="0" max="10" step="0.5" value="5" aria-label="Score" />
+    </div>
+  </template>
+  <template id="extra-template">
+    <section class="card category" data-category>
+      <div class="cat-head">
+        <input class="inline-input big" data-name="label" placeholder="Extra name" aria-label="Extra name" maxlength="40" />
+        <span class="score" data-cat-score>5.0</span>
+      </div>
+      <div data-ratings></div>
+      <button type="button" class="add-rating" data-add-rating>+ Add a rating</button>
+    </section>
+  </template>
+</Base>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>("#review-form")!;
+  const steps = [...form.querySelectorAll<HTMLFieldSetElement>("[data-step]")];
+  const dots = [...form.querySelectorAll<HTMLElement>("[data-step-dot]")];
+  const stepLabel = form.querySelector<HTMLElement>("[data-step-label]")!;
+  const back = form.querySelector<HTMLButtonElement>("[data-back]")!;
+  const next = form.querySelector<HTMLButtonElement>("[data-next]")!;
+  const submit = form.querySelector<HTMLButtonElement>("[data-submit]")!;
+  const errorBox = form.querySelector<HTMLElement>("[data-error]")!;
+  const categories = form.querySelector<HTMLElement>("[data-categories]")!;
+  let current = 0;
+
+  // --- Steps: without JS every step shows as one long form. ---
+  function show(i: number) {
+    current = i;
+    steps.forEach((s, n) => (s.hidden = n !== i));
+    dots.forEach((d, n) => d.classList.toggle("on", n <= i));
+    stepLabel.textContent = `Step ${i + 1} of ${steps.length}`;
+    back.hidden = i === 0;
+    next.hidden = i === steps.length - 1;
+    submit.hidden = i !== steps.length - 1;
+    errorBox.hidden = true;
+    window.scrollTo({ top: 0 });
+  }
+  function stepIsValid(): boolean {
+    for (const input of steps[current]!.querySelectorAll<HTMLInputElement>("input[required]")) {
+      if (!input.value.trim()) {
+        fail(`Add the ${input.labels?.[0]?.textContent?.toLowerCase() ?? "missing field"}`);
+        input.focus();
+        return false;
+      }
+    }
+    return true;
+  }
+  back.addEventListener("click", () => show(current - 1));
+  next.addEventListener("click", () => stepIsValid() && show(current + 1));
+  show(0);
+
+  // --- Scores: same math as src/lib/score.ts, rounded only for display. ---
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  function recompute() {
+    const core: number[] = [];
+    const all: number[] = [];
+    categories.querySelectorAll<HTMLElement>("[data-category]").forEach((cat) => {
+      const values = [...cat.querySelectorAll<HTMLElement>("[data-rating]")]
+        .filter((r) => {
+          const name = r.querySelector<HTMLInputElement>('input[name$=".label"], [data-name="label"]');
+          return !name || name.value.trim();
+        })
+        .map((r) => Number(r.querySelector<HTMLInputElement>('input[type="range"]')!.value));
+      const score = avg(values);
+      cat.querySelector("[data-cat-score]")!.textContent = score.toFixed(1);
+      if (!values.length) return;
+      all.push(score);
+      if (cat.hasAttribute("data-core")) core.push(score);
+    });
+    form.querySelector("[data-overall]")!.textContent = avg(core.length ? core : all).toFixed(1);
+  }
+  form.addEventListener("input", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.type === "range") t.closest("[data-rating]")!.querySelector("[data-value]")!.textContent = Number(t.value).toFixed(1);
+    recompute();
+  });
+
+  // --- Adding ratings and extras. Field names follow src/lib/form.ts. ---
+  function nameFields(cat: HTMLElement) {
+    const ci = cat.dataset["category"];
+    cat.querySelectorAll<HTMLInputElement>(":scope > .cat-head [data-name]").forEach((i) => (i.name = `cat.${ci}.label`));
+    cat.querySelectorAll<HTMLElement>("[data-rating]").forEach((r, ri) => {
+      r.querySelectorAll<HTMLInputElement>("[data-name]").forEach((i) => (i.name = `cat.${ci}.r.${ri}.${i.dataset["name"]}`));
+    });
+  }
+  function addRating(cat: HTMLElement) {
+    const tpl = document.querySelector<HTMLTemplateElement>("#rating-template")!;
+    const node = tpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    cat.querySelector("[data-ratings]")!.append(node);
+    nameFields(cat);
+    node.querySelector<HTMLInputElement>("input")!.focus();
+  }
+  form.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest("button");
+    if (btn?.matches("[data-add-rating]")) addRating(btn.closest<HTMLElement>("[data-category]")!);
+    if (btn?.matches("[data-add-extra]")) {
+      const tpl = document.querySelector<HTMLTemplateElement>("#extra-template")!;
+      const node = tpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      node.dataset["category"] = String(categories.querySelectorAll("[data-category]").length);
+      categories.append(node);
+      addRating(node);
+      node.querySelector<HTMLInputElement>(".cat-head input")!.focus();
+    }
+  });
+
+  // --- Photo preview ---
+  const photo = form.querySelector<HTMLInputElement>("[data-photo]")!;
+  photo.addEventListener("change", () => {
+    const file = photo.files?.[0];
+    const img = form.querySelector<HTMLImageElement>("[data-preview]")!;
+    img.hidden = !file;
+    form.querySelector<HTMLElement>("[data-drop-text]")!.textContent = file ? "Change photo" : "Tap to add a photo";
+    if (file) img.src = URL.createObjectURL(file);
+  });
+
+  // --- Submit with fetch so errors show without losing the form. ---
+  function fail(message: string) {
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+    errorBox.scrollIntoView({ block: "center" });
+  }
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!form.querySelector<HTMLInputElement>("#restaurant")!.value.trim()) return show(0), fail("Add the restaurant");
+    if (!form.querySelector<HTMLInputElement>("#sandwich")!.value.trim()) return show(0), fail("Add the sandwich");
+    submit.disabled = true;
+    submit.textContent = "Posting…";
+    try {
+      const res = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } });
+      const body = (await res.json()) as { location?: string; error?: string };
+      if (body.location) return location.assign(body.location);
+      fail(body.error ?? "Couldn't save the review. Try again.");
+    } catch {
+      fail("You seem to be offline. Try again.");
+    }
+    submit.disabled = false;
+    submit.textContent = "Post review";
+  });
+  recompute();
+</script>
+
+<style>
+  form {
+    padding-top: 14px;
+    padding-bottom: 120px;
+  }
+  .progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .grow {
+    flex: 1;
+  }
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .steps span {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--rule);
+  }
+  .steps span.on {
+    background: var(--ink);
+  }
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  legend {
+    padding: 0;
+    margin-bottom: 4px;
+  }
+  .dropzone {
+    display: grid;
+    place-items: center;
+    gap: 8px;
+    min-height: 140px;
+    padding: 12px;
+    border-style: dashed;
+    color: var(--muted);
+    font-weight: 600;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .dropzone:focus-within {
+    outline: 3px solid var(--bun);
+  }
+  .dropzone img {
+    max-height: 220px;
+    border-radius: 12px;
+    object-fit: cover;
+  }
+  .overall {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: var(--ink);
+    color: var(--ground);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .overall b {
+    font-size: 1.75rem;
+    letter-spacing: 0;
+  }
+  .overall small {
+    font-size: 0.875rem;
+    opacity: 0.8;
+  }
+  .category {
+    padding: 14px 16px 4px;
+  }
+  .cat-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .cat-head h2 {
+    font-size: 1.125rem;
+    font-weight: 800;
+  }
+  .rating {
+    padding: 10px 0 6px;
+  }
+  .rating-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-weight: 600;
+  }
+  .rating-head output {
+    font-weight: 800;
+  }
+  .inline-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+    border: 0;
+    border-bottom: 2px dashed var(--rule);
+    background: transparent;
+    font: inherit;
+    color: var(--ink);
+  }
+  .inline-input.big {
+    font-size: 1.125rem;
+    font-weight: 800;
+  }
+  .add-rating {
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-top: 1.5px dashed var(--rule);
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: #7a4a05;
+    cursor: pointer;
+  }
+  .hint {
+    margin: 8px 0 6px;
+  }
+  .wrap {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+</style>

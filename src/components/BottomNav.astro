@@ -1,0 +1,66 @@
+---
+import Icon from "./Icon.astro";
+const path = Astro.url.pathname;
+const user = Astro.locals.user;
+const items = [
+  { href: "/", label: "Feed", icon: "home" as const, active: path === "/" },
+  { href: "/hitlist", label: "Hitlist", icon: "target" as const, active: path.startsWith("/hitlist") },
+  { href: "/new", label: "Review", icon: "plus" as const, active: path.startsWith("/new"), fab: true },
+  { href: user ? "/me" : "/login", label: user ? "Me" : "Sign in", icon: "user" as const, active: path.startsWith("/me") },
+];
+---
+<nav aria-label="Main">
+  <div>
+    {items.map((item) => (
+      <a href={item.href} aria-current={item.active ? "page" : undefined} class:list={{ fab: item.fab }}>
+        {item.fab ? <span class="fab-btn"><Icon name={item.icon} size={22} /></span> : <Icon name={item.icon} />}
+        {item.label}
+      </a>
+    ))}
+  </div>
+</nav>
+<style>
+  nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 10;
+    background: var(--surface);
+    border-top: var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  div {
+    max-width: 560px;
+    margin: 0 auto;
+    height: var(--nav-h);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+    padding-top: 10px;
+  }
+  a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  a[aria-current="page"] {
+    color: var(--ink);
+    font-weight: 800;
+  }
+  .fab-btn {
+    width: 48px;
+    height: 48px;
+    margin-top: -28px;
+    border-radius: 50%;
+    background: var(--bun);
+    border: var(--border);
+    box-shadow: var(--pop-sm);
+    display: grid;
+    place-items: center;
+    color: var(--ink);
+  }
+</style>

@@ -1,0 +1,57 @@
+---
+import Base from "@/layouts/Base.astro";
+import Icon from "@/components/Icon.astro";
+import ReviewCard from "@/components/ReviewCard.astro";
+import { getProfile, listHitlist, listReviews } from "@/lib/data";
+
+const { id = "" } = Astro.params;
+const { supabase, user } = Astro.locals;
+if (!/^[0-9a-f-]{36}$/i.test(id)) return Astro.rewrite("/404");
+const profile = await getProfile(supabase, id);
+if (!profile) return Astro.rewrite("/404");
+
+const [reviews, hitlist] = await Promise.all([listReviews(supabase, { authorId: id, sort: "new" }), listHitlist(supabase, id)]);
+const todo = hitlist.filter((h) => !h.hit_at);
+const name = profile.display_name || "A sandie fan";
+const best = reviews.reduce<(typeof reviews)[number] | undefined>((a, r) => (!a || r.og_score > a.og_score ? r : a), undefined);
+---
+<Base title={`${name}'s reviews`} description={`${reviews.length} chicken sandwich reviews by ${name}.`}>
+  <main class="shell stack page">
+    <a href="/" class="btn icon" aria-label="Back to feed"><Icon name="back" size={20} /></a>
+    <header class="row">
+      {profile.avatar_url && <img src={profile.avatar_url} alt="" width="56" height="56" class="avatar" referrerpolicy="no-referrer" />}
+      <div>
+        <h1>{name}</h1>
+        <p class="muted">{reviews.length === 1 ? "1 review" : `${reviews.length} reviews`}{best ? ` · Top pick: ${best.sandwich} (${best.og_score.toFixed(1)})` : ""}</p>
+      </div>
+    </header>
+    {user?.id === id && <a class="btn" href="/me">This is you. Manage your reviews</a>}
+
+    {reviews.length === 0 && <p class="muted">No reviews yet.</p>}
+    {reviews.map((r) => <ReviewCard review={r} showAuthor={false} />)}
+
+    {todo.length > 0 && (
+      <section class="stack tight">
+        <h2 class="eyebrow">On {name.split(" ")[0]}'s hitlist</h2>
+        <div class="row wrap">{todo.map((h) => <span class="chip">{h.name}</span>)}</div>
+      </section>
+    )}
+  </main>
+</Base>
+<style>
+  .page {
+    padding-top: 14px;
+  }
+  .avatar {
+    border-radius: 50%;
+    border: var(--border);
+  }
+  .tight {
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .wrap {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+</style>

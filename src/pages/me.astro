@@ -1,0 +1,44 @@
+---
+import Base from "@/layouts/Base.astro";
+import ReviewCard from "@/components/ReviewCard.astro";
+import FeedTabs from "@/components/FeedTabs.astro";
+import { listReviews } from "@/lib/data";
+
+const { supabase, user } = Astro.locals;
+const reviews = await listReviews(supabase, { authorId: user!.id, sort: "new" });
+---
+<Base title="Your reviews">
+  <main class="shell stack page">
+    <FeedTabs />
+    <header class="row head">
+      <div class="grow">
+        <h1>Your reviews</h1>
+        <p class="muted">{user!.name} · {reviews.length === 1 ? "1 review" : `${reviews.length} reviews`}</p>
+      </div>
+      <form method="post" action="/auth/signout"><button class="btn" type="submit">Sign out</button></form>
+    </header>
+    {reviews.length === 0 && (
+      <div class="card empty stack">
+        <p><b>No reviews yet.</b></p>
+        <a class="btn primary" href="/new">Write your first review</a>
+      </div>
+    )}
+    {reviews.map((r) => <ReviewCard review={r} showAuthor={false} />)}
+    {reviews.length > 0 && <a class="btn" href={`/u/${user!.id}`}>See your public page</a>}
+  </main>
+</Base>
+<style>
+  .page {
+    padding-top: 20px;
+  }
+  .head {
+    align-items: flex-start;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .empty {
+    padding: 20px;
+  }
+</style>
