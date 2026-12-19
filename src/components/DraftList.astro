@@ -1,0 +1,68 @@
+---
+import Icon from "@/components/Icon.astro";
+import { draftTitle } from "@/lib/drafts";
+import type { DraftRow } from "@/lib/database.types";
+import { formatDate } from "@/lib/format";
+
+interface Props {
+  drafts: DraftRow[];
+  heading: string;
+  canDelete?: boolean;
+}
+const { drafts, heading, canDelete = false } = Astro.props;
+---
+{drafts.length > 0 && (
+  <section class="stack drafts" aria-label={heading} data-draft-list>
+    <h2 class="eyebrow">{heading}</h2>
+    {drafts.map((draft) => (
+      <div class="card draft">
+        <a class="open" href={`/new?draft=${draft.id}`}>
+          <span class="name">{draftTitle(draft)}</span>
+          <span class="muted">Draft · saved {formatDate(draft.updated_at)}</span>
+        </a>
+        {canDelete && (
+          <form method="post" action="/api/drafts/delete" data-confirm-draft-delete="Delete this draft and its photos?">
+            <input type="hidden" name="id" value={draft.id} />
+            <button class="btn icon" type="submit" aria-label={`Delete draft ${draftTitle(draft)}`}><Icon name="trash" size={18} /></button>
+          </form>
+        )}
+      </div>
+    ))}
+  </section>
+)}
+
+<script>
+  document.querySelectorAll<HTMLFormElement>("form[data-confirm-draft-delete]").forEach((form) =>
+    form.addEventListener("submit", (event) => {
+      if (!confirm(form.dataset["confirmDraftDelete"] ?? "Are you sure?")) event.preventDefault();
+    }),
+  );
+</script>
+
+<style>
+  .drafts {
+    gap: 8px;
+  }
+  .draft {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 14px;
+    border-style: dashed;
+  }
+  .open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 6px 0;
+    text-decoration: none;
+    color: inherit;
+  }
+  .name {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>
