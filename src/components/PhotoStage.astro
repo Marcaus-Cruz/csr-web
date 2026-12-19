@@ -1,0 +1,94 @@
+---
+import Icon from "@/components/Icon.astro";
+import { PHOTO_STAGE_TEXT, type PhotoStage } from "@/lib/drafts";
+
+interface Props {
+  stage: PhotoStage;
+  photos: { path: string; url: string | null }[];
+}
+const { stage, photos } = Astro.props;
+const text = PHOTO_STAGE_TEXT[stage];
+---
+<section class="card photo-stage" data-photo-stage={stage}>
+  <div>
+    <h2>{text.label} <span class="muted">(optional)</span></h2>
+    <p class="muted">{text.prompt}</p>
+  </div>
+  <div class="thumbs" data-stage-thumbs>
+    {photos.map((photo) => (
+      <figure class="thumb" data-photo-path={photo.path}>
+        {photo.url && <img src={photo.url} alt="" loading="lazy" />}
+        <button type="button" class="remove" data-remove-photo aria-label="Remove photo"><Icon name="close" size={14} /></button>
+      </figure>
+    ))}
+  </div>
+  <label class="btn add">
+    <Icon name="plus" size={18} /> Add photos
+    <input type="file" name="photo" accept="image/*" multiple class="sr-only" data-stage-input={stage} />
+  </label>
+</section>
+
+<style is:global>
+  /* Global so thumbnails the form adds from its template get the same look. */
+  .photo-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .photo-stage h2 {
+    font-size: 1.125rem;
+    font-weight: 800;
+  }
+  .photo-stage .thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .photo-stage .thumbs:not(:has(.thumb)) {
+    display: none;
+  }
+  .photo-stage .thumb {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    margin: 0;
+    border-radius: 12px;
+    border: var(--border);
+    background: var(--bun-soft);
+    overflow: hidden;
+  }
+  .photo-stage .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .photo-stage .thumb[data-uploading] img {
+    opacity: 0.45;
+  }
+  .photo-stage .thumb[data-uploading] .remove {
+    display: none;
+  }
+  .photo-stage .remove {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--ground);
+    cursor: pointer;
+  }
+  .photo-stage .add {
+    cursor: pointer;
+    gap: 6px;
+  }
+  .photo-stage .add:focus-within {
+    outline: 3px solid var(--bun);
+  }
+</style>

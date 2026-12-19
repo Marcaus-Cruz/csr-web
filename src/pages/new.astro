@@ -1,73 +1,132 @@
 ---
 import Base from "@/layouts/Base.astro";
 import Icon from "@/components/Icon.astro";
-import { CORE_CATEGORIES, DEFAULT_HASHTAGS, MAX_PHOTOS } from "@/lib/review";
+import PhotoStage from "@/components/PhotoStage.astro";
+import DraftList from "@/components/DraftList.astro";
+import { DEFAULT_HASHTAGS, MAX_PHOTOS } from "@/lib/review";
+import {
+  PHOTO_STAGES,
+  formCategories,
+  getDraft,
+  listDraftPhotos,
+  listDrafts,
+  readDraftForm,
+  type PhotoStage as Stage,
+} from "@/lib/drafts";
+import { photoUrl } from "@/lib/supabase";
 
+const { supabase, user } = Astro.locals;
 const params = Astro.url.searchParams;
 const error = params.get("error");
-const restaurant = params.get("restaurant") ?? "";
-const hit = params.get("hit") ?? "";
-const steps = ["Basics", "Rate it", "Write it up", "Finish"];
+const requestedDraftId = params.get("draft");
+
+const draft = requestedDraftId ? await getDraft(supabase, requestedDraftId) : null;
+if (requestedDraftId && !draft) return Astro.redirect("/new");
+
+const savedForm = readDraftForm(draft?.form);
+const categories = formCategories(savedForm.categories);
+const otherDrafts = draft ? [] : await listDrafts(supabase, user!.id);
+const draftPhotos = draft ? await listDraftPhotos(supabase, user!.id, draft.id) : [];
+const photosAt = (stage: Stage) =>
+  draftPhotos.filter((photo) => photo.stage === stage).map((photo) => ({ ...photo, url: photoUrl(supabase, photo.path) }));
+
+const restaurant = draft?.restaurant ?? params.get("restaurant") ?? "";
+const sandwich = draft?.sandwich ?? "";
+const hit = draft ? "" : (params.get("hit") ?? "");
+
+/** One entry per screen of the form, in order. The fieldsets below follow it. */
+const STEPS = Object.freeze([
+  Object.freeze({ title: "What did you eat?" }),
+  Object.freeze({ title: "Rate it" }),
+  Object.freeze({ title: "Cut it open" }),
+  Object.freeze({ title: "Write it up" }),
+  Object.freeze({ title: "Finish" }),
+]);
+const startStep = Math.min(draft?.step ?? 0, STEPS.length - 1);
 ---
-<Base title="New review" nav={false}>
-  <form id="review-form" class="shell stack" method="post" action="/api/reviews" enctype="multipart/form-data" novalidate data-max-photos={MAX_PHOTOS}>
+<Base title={draft ? "Draft review" : "New review"} nav={false}>
+  <form
+    id="review-form"
+    class="shell stack"
+    method="post"
+    action="/api/reviews"
+    enctype="multipart/form-data"
+    novalidate
+    data-max-photos={MAX_PHOTOS}
+    data-start-step={startStep}
+    style={`--step-count: ${STEPS.length}`}
+  >
     <header class="progress">
-      <a href="/" class="btn icon" aria-label="Cancel"><Icon name="close" size={18} /></a>
+      <a href={draft ? "/me" : "/"} class="btn icon" aria-label={draft ? "Leave and keep the draft" : "Cancel"}><Icon name="close" size={18} /></a>
       <div class="grow">
-        <p class="eyebrow" data-step-label>Step 1 of 4</p>
-        <div class="steps" aria-hidden="true">{steps.map((_, i) => <span data-step-dot={i} class:list={{ on: i === 0 }} />)}</div>
+        <p class="eyebrow">
+          <span data-step-label>Step 1 of {STEPS.length}</span>
+          <span class="save-status" data-save-status aria-live="polite">{draft ? "Draft saved" : ""}</span>
+        </p>
+        <div class="steps" aria-hidden="true">{STEPS.map((_, index) => <span data-step-dot={index} class:list={{ on: index === 0 }} />)}</div>
       </div>
     </header>
 
     {error && <p class="notice" role="alert">{error}</p>}
     <p class="notice" role="alert" data-error hidden></p>
     <input type="hidden" name="hit" value={hit} />
+    <input type="hidden" name="draft" value={draft?.id ?? ""} data-draft-id />
 
     <fieldset data-step="0">
-      <legend><h1>What did you eat?</h1></legend>
+      <legend><h1>{STEPS[0]!.title}</h1></legend>
+      <DraftList drafts={otherDrafts} heading="Pick up where you left off" />
       <div>
         <label class="label" for="restaurant">Restaurant</label>
         <input class="field" id="restaurant" name="restaurant" required maxlength="80" value={restaurant} autocomplete="off" />
       </div>
       <div>
         <label class="label" for="sandwich">Sandwich</label>
-        <input class="field" id="sandwich" name="sandwich" required maxlength="80" autocomplete="off" />
+        <input class="field" id="sandwich" name="sandwich" required maxlength="80" value={sandwich} autocomplete="off" />
       </div>
-      <div>
-        <span class="label">Photos <span class="muted">(optional, up to {MAX_PHOTOS})</span></span>
-        <label class="dropzone card">
-          <span class="thumbs" data-previews hidden></span>
-          <span data-drop-text>Tap to add photos</span>
-          <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" data-photo />
-        </label>
-      </div>
+      <PhotoStage stage={PHOTO_STAGES.presentation} photos={photosAt(PHOTO_STAGES.presentation)} />
     </fieldset>
 
     <fieldset data-step="1">
-      <legend><h1>Rate it</h1></legend>
+      <legend><h1>{STEPS[1]!.title}</h1></legend>
       <div class="overall">
         <span>Overall so far</span>
         <b><span data-overall>5.0</span><small>/10</small></b>
       </div>
       <div class="stack" data-categories>
-        {CORE_CATEGORIES.map((cat, ci) => (
-          <section class="card pop category" data-category={ci} data-core>
+        {categories.map((category, categoryIndex) => (
+          <section class:list={["card category", { pop: category.isCore }]} data-category={categoryIndex} data-core={category.isCore || undefined}>
             <div class="cat-head">
-              <h2>{cat.label}</h2>
-              <input type="hidden" name={`cat.${ci}.label`} value={cat.label} />
-              <span class="score hot" data-cat-score>5.0</span>
+              {category.isCore ? (
+                <>
+                  <h2>{category.label}</h2>
+                  <input type="hidden" name={`cat.${categoryIndex}.label`} value={category.label} />
+                </>
+              ) : (
+                <input class="inline-input big" data-name="label" name={`cat.${categoryIndex}.label`} value={category.label} placeholder="Extra name" aria-label="Extra name" maxlength="40" />
+              )}
+              <span class:list={["score", { hot: category.isCore }]} data-cat-score>5.0</span>
             </div>
             <div data-ratings>
-              {cat.ratings.map((label, ri) => (
-                <div class="rating" data-rating>
-                  <div class="rating-head">
-                    <label for={`r-${ci}-${ri}`}>{label}</label>
-                    <output for={`r-${ci}-${ri}`} data-value>5.0</output>
+              {category.ratings.map((rating, ratingIndex) => {
+                const fieldName = `cat.${categoryIndex}.r.${ratingIndex}`;
+                const inputId = `r-${categoryIndex}-${ratingIndex}`;
+                return (
+                  <div class="rating" data-rating>
+                    <div class="rating-head">
+                      {rating.isLabelFixed ? (
+                        <>
+                          <label for={inputId}>{rating.label}</label>
+                          <input type="hidden" name={`${fieldName}.label`} value={rating.label} />
+                        </>
+                      ) : (
+                        <input class="inline-input" data-name="label" name={`${fieldName}.label`} value={rating.label} placeholder="What are you rating?" aria-label="Rating name" maxlength="40" />
+                      )}
+                      <output for={inputId} data-value>{rating.value.toFixed(1)}</output>
+                    </div>
+                    <input id={inputId} type="range" data-name="value" name={`${fieldName}.value`} min="0" max="10" step="0.5" value={rating.value} aria-label={rating.isLabelFixed ? undefined : "Score"} />
                   </div>
-                  <input type="hidden" name={`cat.${ci}.r.${ri}.label`} value={label} />
-                  <input id={`r-${ci}-${ri}`} type="range" name={`cat.${ci}.r.${ri}.value`} min="0" max="10" step="0.5" value="5" />
-                </div>
-              ))}
+                );
+              })}
             </div>
             <button type="button" class="add-rating" data-add-rating>+ Add a rating</button>
           </section>
@@ -77,24 +136,30 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
     </fieldset>
 
     <fieldset data-step="2">
-      <legend><h1>Write it up</h1></legend>
-      <div>
-        <label class="label" for="intro">Intro</label>
-        <textarea class="field" id="intro" name="intro" maxlength="2000" placeholder="How did you end up here? First impressions?"></textarea>
-      </div>
-      <div>
-        <label class="label" for="remarks">Final remarks</label>
-        <textarea class="field" id="remarks" name="remarks" maxlength="4000" placeholder="Would you go back? Who is it for?"></textarea>
-      </div>
+      <legend><h1>{STEPS[2]!.title}</h1></legend>
+      <PhotoStage stage={PHOTO_STAGES.inside} photos={photosAt(PHOTO_STAGES.inside)} />
     </fieldset>
 
     <fieldset data-step="3">
-      <legend><h1>Finish</h1></legend>
+      <legend><h1>{STEPS[3]!.title}</h1></legend>
+      <div>
+        <label class="label" for="intro">Intro</label>
+        <textarea class="field" id="intro" name="intro" maxlength="2000" placeholder="How did you end up here? First impressions?">{savedForm.intro}</textarea>
+      </div>
+      <div>
+        <label class="label" for="remarks">Final remarks</label>
+        <textarea class="field" id="remarks" name="remarks" maxlength="4000" placeholder="Would you go back? Who is it for?">{savedForm.remarks}</textarea>
+      </div>
+    </fieldset>
+
+    <fieldset data-step="4">
+      <legend><h1>{STEPS[4]!.title}</h1></legend>
+      <PhotoStage stage={PHOTO_STAGES.reaction} photos={photosAt(PHOTO_STAGES.reaction)} />
       <div>
         <label class="label" for="hashtags">Hashtags</label>
-        <input class="field" id="hashtags" name="hashtags" placeholder="nashvillehot spicy" autocomplete="off" />
+        <input class="field" id="hashtags" name="hashtags" placeholder="nashvillehot spicy" autocomplete="off" value={savedForm.hashtags} />
         <p class="muted hint">Separate with spaces. These are always added:</p>
-        <div class="row wrap">{DEFAULT_HASHTAGS.map((t) => <span class="tag">#{t}</span>)}</div>
+        <div class="row wrap">{DEFAULT_HASHTAGS.map((tag) => <span class="tag">#{tag}</span>)}</div>
       </div>
     </fieldset>
 
@@ -126,29 +191,66 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
       <button type="button" class="add-rating" data-add-rating>+ Add a rating</button>
     </section>
   </template>
+  <template id="thumb-template">
+    <figure class="thumb" data-uploading>
+      <img alt="" />
+      <button type="button" class="remove" data-remove-photo aria-label="Remove photo">
+        <Icon name="close" size={14} />
+      </button>
+    </figure>
+  </template>
 </Base>
 
 <script>
+  const ENDPOINTS = Object.freeze({
+    drafts: "/api/drafts",
+    draft: (draftId: string) => `/api/drafts/${draftId}`,
+    draftPhotos: (draftId: string) => `/api/drafts/${draftId}/photos`,
+  });
+  const SAVE_STATUS = Object.freeze({
+    saving: "Saving…",
+    saved: "Draft saved",
+    offline: "Not saved yet, you seem offline",
+    failed: "Couldn't save the draft",
+  });
+  const AUTOSAVE_DELAY_MS = 1200;
+  const PHOTO_MAX_EDGE = 1600;
+  const PHOTO_QUALITY = 0.85;
+  const PHOTO_TYPE = "image/jpeg";
+  const PHOTO_FIELD = "photo";
+
   const form = document.querySelector<HTMLFormElement>("#review-form")!;
   const steps = [...form.querySelectorAll<HTMLFieldSetElement>("[data-step]")];
   const dots = [...form.querySelectorAll<HTMLElement>("[data-step-dot]")];
   const stepLabel = form.querySelector<HTMLElement>("[data-step-label]")!;
+  const saveStatus = form.querySelector<HTMLElement>("[data-save-status]")!;
   const back = form.querySelector<HTMLButtonElement>("[data-back]")!;
   const next = form.querySelector<HTMLButtonElement>("[data-next]")!;
   const submit = form.querySelector<HTMLButtonElement>("[data-submit]")!;
   const errorBox = form.querySelector<HTMLElement>("[data-error]")!;
   const categories = form.querySelector<HTMLElement>("[data-categories]")!;
+  const draftIdInput = form.querySelector<HTMLInputElement>("[data-draft-id]")!;
+  const hitInput = form.querySelector<HTMLInputElement>('input[name="hit"]')!;
+  const restaurantInput = form.querySelector<HTMLInputElement>("#restaurant")!;
+  const sandwichInput = form.querySelector<HTMLInputElement>("#sandwich")!;
+  const MAX_PHOTOS = Number(form.dataset["maxPhotos"]);
   let current = 0;
 
+  function fail(message: string) {
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+    errorBox.scrollIntoView({ block: "center" });
+  }
+
   // --- Steps: without JS every step shows as one long form. ---
-  function show(i: number) {
-    current = i;
-    steps.forEach((s, n) => (s.hidden = n !== i));
-    dots.forEach((d, n) => d.classList.toggle("on", n <= i));
-    stepLabel.textContent = `Step ${i + 1} of ${steps.length}`;
-    back.hidden = i === 0;
-    next.hidden = i === steps.length - 1;
-    submit.hidden = i !== steps.length - 1;
+  function show(stepIndex: number) {
+    current = stepIndex;
+    steps.forEach((step, index) => (step.hidden = index !== stepIndex));
+    dots.forEach((dot, index) => dot.classList.toggle("on", index <= stepIndex));
+    stepLabel.textContent = `Step ${stepIndex + 1} of ${steps.length}`;
+    back.hidden = stepIndex === 0;
+    next.hidden = stepIndex === steps.length - 1;
+    submit.hidden = stepIndex !== steps.length - 1;
     errorBox.hidden = true;
     window.scrollTo({ top: 0 });
   }
@@ -162,125 +264,281 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
     }
     return true;
   }
-  back.addEventListener("click", () => show(current - 1));
-  next.addEventListener("click", () => stepIsValid() && show(current + 1));
-  show(0);
+  back.addEventListener("click", () => {
+    show(current - 1);
+    saveSoon(0);
+  });
+  next.addEventListener("click", () => {
+    if (!stepIsValid()) return;
+    show(current + 1);
+    saveSoon(0);
+  });
+  show(Number(form.dataset["startStep"] ?? 0));
 
   // --- Scores: same math as src/lib/score.ts, rounded only for display. ---
-  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-  function recompute() {
-    const core: number[] = [];
-    const all: number[] = [];
-    categories.querySelectorAll<HTMLElement>("[data-category]").forEach((cat) => {
-      const values = [...cat.querySelectorAll<HTMLElement>("[data-rating]")]
-        .filter((r) => {
-          const name = r.querySelector<HTMLInputElement>('input[name$=".label"], [data-name="label"]');
-          return !name || name.value.trim();
-        })
-        .map((r) => Number(r.querySelector<HTMLInputElement>('input[type="range"]')!.value));
-      const score = avg(values);
-      cat.querySelector("[data-cat-score]")!.textContent = score.toFixed(1);
-      if (!values.length) return;
-      all.push(score);
-      if (cat.hasAttribute("data-core")) core.push(score);
-    });
-    form.querySelector("[data-overall]")!.textContent = avg(core.length ? core : all).toFixed(1);
+  const average = (values: number[]) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0);
+  function ratingLabel(rating: HTMLElement): string {
+    return rating.querySelector<HTMLInputElement>('input[name$=".label"]')?.value.trim() ?? "";
   }
-  form.addEventListener("input", (e) => {
-    const t = e.target as HTMLInputElement;
-    if (t.type === "range") t.closest("[data-rating]")!.querySelector("[data-value]")!.textContent = Number(t.value).toFixed(1);
+  function ratingValue(rating: HTMLElement): number {
+    return Number(rating.querySelector<HTMLInputElement>('input[type="range"]')!.value);
+  }
+  function recompute() {
+    const coreScores: number[] = [];
+    const allScores: number[] = [];
+    categories.querySelectorAll<HTMLElement>("[data-category]").forEach((category) => {
+      const values = [...category.querySelectorAll<HTMLElement>("[data-rating]")].filter(ratingLabel).map(ratingValue);
+      const score = average(values);
+      category.querySelector("[data-cat-score]")!.textContent = score.toFixed(1);
+      if (!values.length) return;
+      allScores.push(score);
+      if (category.hasAttribute("data-core")) coreScores.push(score);
+    });
+    form.querySelector("[data-overall]")!.textContent = average(coreScores.length ? coreScores : allScores).toFixed(1);
+  }
+  form.addEventListener("input", (event) => {
+    const target = event.target as HTMLInputElement;
+    if (target.type === "range") {
+      target.closest("[data-rating]")!.querySelector("[data-value]")!.textContent = Number(target.value).toFixed(1);
+    }
     recompute();
+    if (target.type !== "file") saveSoon();
   });
 
   // --- Adding ratings and extras. Field names follow src/lib/form.ts. ---
-  function nameFields(cat: HTMLElement) {
-    const ci = cat.dataset["category"];
-    cat.querySelectorAll<HTMLInputElement>(":scope > .cat-head [data-name]").forEach((i) => (i.name = `cat.${ci}.label`));
-    cat.querySelectorAll<HTMLElement>("[data-rating]").forEach((r, ri) => {
-      r.querySelectorAll<HTMLInputElement>("[data-name]").forEach((i) => (i.name = `cat.${ci}.r.${ri}.${i.dataset["name"]}`));
+  function nameFields(category: HTMLElement) {
+    const categoryIndex = category.dataset["category"];
+    category
+      .querySelectorAll<HTMLInputElement>(":scope > .cat-head [data-name]")
+      .forEach((input) => (input.name = `cat.${categoryIndex}.label`));
+    category.querySelectorAll<HTMLElement>("[data-rating]").forEach((rating, ratingIndex) => {
+      rating
+        .querySelectorAll<HTMLInputElement>("[data-name]")
+        .forEach((input) => (input.name = `cat.${categoryIndex}.r.${ratingIndex}.${input.dataset["name"]}`));
     });
   }
-  function addRating(cat: HTMLElement) {
-    const tpl = document.querySelector<HTMLTemplateElement>("#rating-template")!;
-    const node = tpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
-    cat.querySelector("[data-ratings]")!.append(node);
-    nameFields(cat);
-    node.querySelector<HTMLInputElement>("input")!.focus();
+  function cloneTemplate(id: string): HTMLElement {
+    const template = document.querySelector<HTMLTemplateElement>(id)!;
+    return template.content.firstElementChild!.cloneNode(true) as HTMLElement;
   }
-  form.addEventListener("click", (e) => {
-    const btn = (e.target as HTMLElement).closest("button");
-    if (btn?.matches("[data-add-rating]")) addRating(btn.closest<HTMLElement>("[data-category]")!);
-    if (btn?.matches("[data-add-extra]")) {
-      const tpl = document.querySelector<HTMLTemplateElement>("#extra-template")!;
-      const node = tpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
-      node.dataset["category"] = String(categories.querySelectorAll("[data-category]").length);
-      categories.append(node);
-      addRating(node);
-      node.querySelector<HTMLInputElement>(".cat-head input")!.focus();
+  function addRating(category: HTMLElement) {
+    const rating = cloneTemplate("#rating-template");
+    category.querySelector("[data-ratings]")!.append(rating);
+    nameFields(category);
+    rating.querySelector<HTMLInputElement>("input")!.focus();
+  }
+  form.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest("button");
+    if (button?.matches("[data-add-rating]")) addRating(button.closest<HTMLElement>("[data-category]")!);
+    if (button?.matches("[data-add-extra]")) {
+      const extra = cloneTemplate("#extra-template");
+      extra.dataset["category"] = String(categories.querySelectorAll("[data-category]").length);
+      categories.append(extra);
+      addRating(extra);
+      extra.querySelector<HTMLInputElement>(".cat-head input")!.focus();
     }
+    if (button?.matches("[data-remove-photo]")) removePhoto(button.closest<HTMLElement>("[data-photo-path]")!);
   });
 
-  // --- Photo previews ---
-  const MAX_PHOTOS = Number(form.dataset["maxPhotos"]);
-  const photo = form.querySelector<HTMLInputElement>("[data-photo]")!;
-  const previews = form.querySelector<HTMLElement>("[data-previews]")!;
-  photo.addEventListener("change", () => {
-    const files = [...(photo.files ?? [])];
-    previews.replaceChildren(
-      ...files.slice(0, MAX_PHOTOS).map((f) => Object.assign(document.createElement("img"), { src: URL.createObjectURL(f), alt: "" })),
-    );
-    previews.hidden = !files.length;
-    form.querySelector<HTMLElement>("[data-drop-text]")!.textContent = files.length
-      ? `${Math.min(files.length, MAX_PHOTOS)} photo${files.length > 1 ? "s" : ""} · tap to change`
-      : "Tap to add photos";
-    if (files.length > MAX_PHOTOS) fail(`Only the first ${MAX_PHOTOS} photos will be posted.`);
+  // --- Drafts: saved to the server as you go, so you can leave and come back on any device. ---
+  type DraftPayload = {
+    restaurant: string;
+    sandwich: string;
+    step: number;
+    form: {
+      intro: string;
+      remarks: string;
+      hashtags: string;
+      categories: { label: string; ratings: { label: string; value: number }[] }[];
+    };
+  };
+  const fieldValue = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | null)?.value ?? "";
+
+  function draftPayload(): DraftPayload {
+    return {
+      restaurant: restaurantInput.value,
+      sandwich: sandwichInput.value,
+      step: current,
+      form: {
+        intro: fieldValue("intro"),
+        remarks: fieldValue("remarks"),
+        hashtags: fieldValue("hashtags"),
+        categories: [...categories.querySelectorAll<HTMLElement>("[data-category]")].map((category) => ({
+          label: category.querySelector<HTMLInputElement>(':scope > .cat-head input[name$=".label"]')?.value ?? "",
+          ratings: [...category.querySelectorAll<HTMLElement>("[data-rating]")].map((rating) => ({
+            label: rating.querySelector<HTMLInputElement>('input[name$=".label"], [data-name="label"]')?.value ?? "",
+            value: ratingValue(rating),
+          })),
+        })),
+      },
+    };
+  }
+  const draftId = () => draftIdInput.value;
+  const photoCount = () => form.querySelectorAll("[data-stage-thumbs] .thumb").length;
+  const hasSomethingToKeep = () => Boolean(restaurantInput.value.trim() || sandwichInput.value.trim() || photoCount());
+
+  let isPosting = false;
+  let saveTimer: number | undefined;
+  let saving: Promise<void> = Promise.resolve();
+
+  async function writeDraft(options: { keepalive?: boolean; force?: boolean } = {}): Promise<void> {
+    if (isPosting) return;
+    const isNewDraft = !draftId();
+    if (isNewDraft && !options.force && !hasSomethingToKeep()) return;
+    saveStatus.textContent = SAVE_STATUS.saving;
+    const payload = isNewDraft ? { ...draftPayload(), hitlistItemId: hitInput.value || null } : draftPayload();
+    try {
+      const response = await fetch(isNewDraft ? ENDPOINTS.drafts : ENDPOINTS.draft(draftId()), {
+        method: isNewDraft ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: options.keepalive ?? false,
+      });
+      const result = (await response.json()) as { id?: string; error?: string };
+      if (!response.ok) {
+        saveStatus.textContent = result.error ?? SAVE_STATUS.failed;
+        return;
+      }
+      if (result.id) {
+        draftIdInput.value = result.id;
+        form.querySelector<HTMLElement>("[data-draft-list]")?.remove();
+        // The address now points at the draft, so a reload (or the phone dropping the tab for the camera) brings it back.
+        history.replaceState(null, "", `/new?draft=${result.id}`);
+      }
+      saveStatus.textContent = SAVE_STATUS.saved;
+    } catch {
+      saveStatus.textContent = SAVE_STATUS.offline;
+    }
+  }
+  /** Saves one at a time, so a new draft is never created twice. */
+  function saveNow(options: { keepalive?: boolean; force?: boolean } = {}): Promise<void> {
+    window.clearTimeout(saveTimer);
+    saving = saving.then(() => writeDraft(options));
+    return saving;
+  }
+  function saveSoon(delay = AUTOSAVE_DELAY_MS) {
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => void saveNow(), delay);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void saveNow({ keepalive: true });
   });
 
-  // Phone photos are big. Shrink each to a 1600px JPEG so several fit in one upload.
-  async function shrink(file: File): Promise<Blob> {
+  // --- Photos: each stage uploads to the draft as soon as you pick them. ---
+  let uploadsInFlight = 0;
+
+  // Phone photos are big. Shrink each to a 1600px JPEG before it goes up.
+  async function shrink(file: File): Promise<Blob | null> {
     try {
       const bitmap = await createImageBitmap(file);
-      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(bitmap.width, bitmap.height));
       const canvas = Object.assign(document.createElement("canvas"), {
         width: Math.round(bitmap.width * scale),
         height: Math.round(bitmap.height * scale),
       });
       canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.85));
+      return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, PHOTO_TYPE, PHOTO_QUALITY));
     } catch {
-      return file;
+      return file.type === PHOTO_TYPE ? file : null;
+    }
+  }
+
+  async function uploadPhoto(stage: string, file: File, thumbs: HTMLElement) {
+    const thumb = cloneTemplate("#thumb-template");
+    const preview = URL.createObjectURL(file);
+    thumb.querySelector("img")!.src = preview;
+    thumbs.append(thumb);
+    try {
+      const photo = await shrink(file);
+      if (!photo) throw new Error("Couldn't read that photo. Try a JPEG or a screenshot.");
+      const body = new FormData();
+      body.append("stage", stage);
+      body.append(PHOTO_FIELD, photo, `${stage}.jpg`);
+      const response = await fetch(ENDPOINTS.draftPhotos(draftId()), { method: "POST", body, headers: { Accept: "application/json" } });
+      const result = (await response.json()) as { path?: string; error?: string };
+      if (!result.path) throw new Error(result.error ?? "Couldn't upload that photo. Try again.");
+      thumb.dataset["photoPath"] = result.path;
+      delete thumb.dataset["uploading"];
+    } catch (error) {
+      thumb.remove();
+      URL.revokeObjectURL(preview);
+      fail(error instanceof Error && error.message !== "Failed to fetch" ? error.message : "You seem to be offline. Try again.");
+    }
+  }
+
+  form.querySelectorAll<HTMLInputElement>("[data-stage-input]").forEach((input) =>
+    input.addEventListener("change", async () => {
+      const stage = input.dataset["stageInput"]!;
+      const thumbs = input.closest("[data-photo-stage]")!.querySelector<HTMLElement>("[data-stage-thumbs]")!;
+      const room = MAX_PHOTOS - photoCount();
+      const files = [...(input.files ?? [])];
+      input.value = "";
+      if (!files.length) return;
+      if (files.length > room) fail(room > 0 ? `Only ${room} more photo${room > 1 ? "s" : ""} fit. A review holds ${MAX_PHOTOS}.` : `A review holds ${MAX_PHOTOS} photos.`);
+      const accepted = files.slice(0, Math.max(0, room));
+      if (!accepted.length) return;
+
+      uploadsInFlight++;
+      submit.disabled = true;
+      try {
+        if (!draftId()) await saveNow({ force: true });
+        if (!draftId()) return fail("Couldn't start a draft for these photos. Try again.");
+        // One at a time: phones are slow on the go, and the server checks the photo limit per upload.
+        for (const file of accepted) await uploadPhoto(stage, file, thumbs);
+      } finally {
+        uploadsInFlight--;
+        submit.disabled = uploadsInFlight > 0;
+      }
+    }),
+  );
+
+  async function removePhoto(thumb: HTMLElement) {
+    const path = thumb.dataset["photoPath"];
+    if (!path || !draftId()) return;
+    thumb.hidden = true;
+    try {
+      const response = await fetch(ENDPOINTS.draftPhotos(draftId()), {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ path }),
+      });
+      if (!response.ok) throw new Error();
+      thumb.remove();
+    } catch {
+      thumb.hidden = false;
+      fail("Couldn't remove that photo. Try again.");
     }
   }
 
   // --- Submit with fetch so errors show without losing the form. ---
-  function fail(message: string) {
-    errorBox.textContent = message;
-    errorBox.hidden = false;
-    errorBox.scrollIntoView({ block: "center" });
-  }
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!form.querySelector<HTMLInputElement>("#restaurant")!.value.trim()) return show(0), fail("Add the restaurant");
-    if (!form.querySelector<HTMLInputElement>("#sandwich")!.value.trim()) return show(0), fail("Add the sandwich");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!restaurantInput.value.trim()) return show(0), fail("Add the restaurant");
+    if (!sandwichInput.value.trim()) return show(0), fail("Add the sandwich");
+    if (uploadsInFlight > 0) return fail("Hang on, photos are still uploading.");
     submit.disabled = true;
     submit.textContent = "Posting…";
     try {
+      // Photos are already on the draft; the server reads them from there.
+      await saving;
+      isPosting = true;
+      window.clearTimeout(saveTimer);
       const body = new FormData(form);
-      body.delete("photo");
-      const files = [...(photo.files ?? [])].slice(0, MAX_PHOTOS);
-      for (const [i, blob] of (await Promise.all(files.map(shrink))).entries()) body.append("photo", blob, `photo-${i + 1}.jpg`);
-      const res = await fetch(form.action, { method: "POST", body, headers: { Accept: "application/json" } });
-      const result = (await res.json()) as { location?: string; error?: string };
+      body.delete(PHOTO_FIELD);
+      const response = await fetch(form.action, { method: "POST", body, headers: { Accept: "application/json" } });
+      const result = (await response.json()) as { location?: string; error?: string };
       if (result.location) return location.assign(result.location);
       fail(result.error ?? "Couldn't save the review. Try again.");
     } catch {
       fail("You seem to be offline. Try again.");
     }
+    isPosting = false;
     submit.disabled = false;
     submit.textContent = "Post review";
   });
   recompute();
 </script>
+
 
 <style>
   form {
@@ -297,7 +555,7 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
   }
   .steps {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--step-count), minmax(0, 1fr));
     gap: 4px;
     margin-top: 6px;
   }
@@ -321,33 +579,6 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
   legend {
     padding: 0;
     margin-bottom: 4px;
-  }
-  .dropzone {
-    display: grid;
-    place-items: center;
-    gap: 8px;
-    min-height: 140px;
-    padding: 12px;
-    border-style: dashed;
-    color: var(--muted);
-    font-weight: 600;
-    cursor: pointer;
-    overflow: hidden;
-  }
-  .dropzone:focus-within {
-    outline: 3px solid var(--bun);
-  }
-  .thumbs {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-  }
-  .thumbs img {
-    width: 72px;
-    height: 72px;
-    border-radius: 12px;
-    object-fit: cover;
   }
   .overall {
     display: flex;
@@ -420,6 +651,12 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
     font-size: 0.875rem;
     color: #7a4a05;
     cursor: pointer;
+  }
+  .save-status {
+    float: right;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 600;
   }
   .hint {
     margin: 8px 0 6px;

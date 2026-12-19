@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { getDraft, listDraftPhotos } from "@/lib/drafts";
 import { parseReviewForm } from "@/lib/form";
 import { DEFAULT_HASHTAGS, MAX_PHOTOS, reviewInput } from "@/lib/review";
 import { scoreReview } from "@/lib/score";
@@ -7,6 +8,7 @@ import { PHOTO_BUCKET } from "@/lib/supabase";
 
 const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const FIELD_NAMES = Object.freeze({ draft: "draft", photo: "photo", hit: "hit" });
 
 export const POST: APIRoute = async ({ locals, request }) => {
   const { supabase, user } = locals;
@@ -23,25 +25,31 @@ export const POST: APIRoute = async ({ locals, request }) => {
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the form and try again");
   const input = parsed.data;
 
-  const photos = form.getAll("photo").filter((p): p is File => p instanceof File && p.size > 0);
-  if (photos.length > MAX_PHOTOS) return fail(`Add up to ${MAX_PHOTOS} photos`);
-  if (photos.some((p) => !PHOTO_TYPES[p.type])) return fail("Photos must be JPEG, PNG or WebP");
-  if (photos.some((p) => p.size > MAX_PHOTO_BYTES)) return fail("Each photo must be under 5 MB");
+  // Posting a draft: its photos are already uploaded, in stage order, and the review takes the draft's id.
+  const draft = await getDraft(supabase, String(form.get(FIELD_NAMES.draft) ?? ""));
+  const draftPhotos = draft ? await listDraftPhotos(supabase, user.id, draft.id) : [];
+
+  const photos = form.getAll(FIELD_NAMES.photo).filter((photo): photo is File => photo instanceof File && photo.size > 0);
+  if (draftPhotos.length + photos.length > MAX_PHOTOS) return fail(`Add up to ${MAX_PHOTOS} photos`);
+  if (photos.some((photo) => !PHOTO_TYPES[photo.type])) return fail("Photos must be JPEG, PNG or WebP");
+  if (photos.some((photo) => photo.size > MAX_PHOTO_BYTES)) return fail("Each photo must be under 5 MB");
 
   const { categories, ogScore, altScore } = scoreReview(input.categories);
   const hashtags = [...new Set([...input.hashtags, ...DEFAULT_HASHTAGS])];
-  const id = crypto.randomUUID();
+  const id = draft?.id ?? crypto.randomUUID();
 
-  const photoPaths = photos.map((p, i) => `${user.id}/${id}-${i + 1}.${PHOTO_TYPES[p.type]}`);
+  const uploadedPaths = photos.map((photo, index) => `${user.id}/${id}-${index + 1}.${PHOTO_TYPES[photo.type]}`);
+  const photoPaths = [...draftPhotos.map((photo) => photo.path), ...uploadedPaths];
+  // Only this request's uploads are undone on failure; a draft keeps its photos so you can try again.
   const removePhotos = async () => {
-    if (photoPaths.length) await supabase.storage.from(PHOTO_BUCKET).remove(photoPaths);
+    if (uploadedPaths.length) await supabase.storage.from(PHOTO_BUCKET).remove(uploadedPaths);
   };
   const uploads = await Promise.all(
-    photos.map((p, i) =>
-      supabase.storage.from(PHOTO_BUCKET).upload(photoPaths[i]!, p, { contentType: p.type, upsert: false }),
+    photos.map((photo, index) =>
+      supabase.storage.from(PHOTO_BUCKET).upload(uploadedPaths[index]!, photo, { contentType: photo.type, upsert: false }),
     ),
   );
-  if (uploads.some((u) => u.error)) {
+  if (uploads.some((upload) => upload.error)) {
     await removePhotos();
     return fail("Couldn't upload the photos. Try fewer or smaller ones.", 500);
   }
@@ -73,14 +81,18 @@ export const POST: APIRoute = async ({ locals, request }) => {
   }
 
   // Coming from the hitlist: mark that spot as hit and link it to this review.
-  const hitId = form.get("hit");
-  if (typeof hitId === "string" && hitId) {
+  const hitFromForm = form.get(FIELD_NAMES.hit);
+  const hitId = typeof hitFromForm === "string" && hitFromForm ? hitFromForm : draft?.hitlist_item_id;
+  if (hitId) {
     await supabase
       .from("hitlist_items")
       .update({ hit_at: new Date().toISOString(), review_id: id })
       .eq("id", hitId)
       .eq("user_id", user.id);
   }
+
+  // The draft is now the review. Its photos belong to the review, so only the row goes.
+  if (draft) await supabase.from("review_drafts").delete().eq("id", draft.id);
 
   const location = `/r/${slug}`;
   return wantsJson ? Response.json({ location }) : new Response(null, { status: 303, headers: { Location: location } });

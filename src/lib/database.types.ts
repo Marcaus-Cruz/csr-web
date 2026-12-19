@@ -58,6 +58,36 @@ export type Database = {
           },
         ];
       };
+      review_drafts: {
+        Row: {
+          id: string;
+          author_id: string;
+          restaurant: string;
+          sandwich: string;
+          form: Json;
+          step: number;
+          hitlist_item_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          author_id?: string;
+          restaurant?: string;
+          sandwich?: string;
+          form?: Json;
+          step?: number;
+          hitlist_item_id?: string | null;
+        };
+        Update: {
+          restaurant?: string;
+          sandwich?: string;
+          form?: Json;
+          step?: number;
+          hitlist_item_id?: string | null;
+        };
+        Relationships: [];
+      };
       hitlist_items: {
         Row: {
           id: string;
@@ -81,4 +111,5 @@ export type Database = {
 };
 
 export type ReviewRow = Database["public"]["Tables"]["reviews"]["Row"];
+export type DraftRow = Database["public"]["Tables"]["review_drafts"]["Row"];
 export type HitlistRow = Database["public"]["Tables"]["hitlist_items"]["Row"];

@@ -2,10 +2,15 @@
 import Base from "@/layouts/Base.astro";
 import ReviewCard from "@/components/ReviewCard.astro";
 import FeedTabs from "@/components/FeedTabs.astro";
+import DraftList from "@/components/DraftList.astro";
 import { listReviews } from "@/lib/data";
+import { listDrafts } from "@/lib/drafts";
 
 const { supabase, user } = Astro.locals;
-const reviews = await listReviews(supabase, { authorId: user!.id, sort: "new" });
+const [reviews, drafts] = await Promise.all([
+  listReviews(supabase, { authorId: user!.id, sort: "new" }),
+  listDrafts(supabase, user!.id),
+]);
 ---
 <Base title="Your reviews">
   <main class="shell stack page">
@@ -17,7 +22,8 @@ const reviews = await listReviews(supabase, { authorId: user!.id, sort: "new" })
       </div>
       <form method="post" action="/auth/signout"><button class="btn" type="submit">Sign out</button></form>
     </header>
-    {reviews.length === 0 && (
+    <DraftList drafts={drafts} heading="Drafts" canDelete />
+    {reviews.length === 0 && drafts.length === 0 && (
       <div class="card empty stack">
         <p><b>No reviews yet.</b></p>
         <a class="btn primary" href="/new">Write your first review</a>
