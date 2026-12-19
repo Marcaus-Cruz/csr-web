@@ -13,7 +13,9 @@ if (!review) return Astro.rewrite("/404");
 
 const hitlist = (await listHitlist(supabase, review.author_id)).filter((h) => !h.hit_at).map((h) => h.name);
 const caption = formatCaption(review, hitlist);
-const src = photoUrl(supabase, review.photo_path);
+const paths = review.photos.length ? review.photos : review.photo_path ? [review.photo_path] : [];
+const srcs = paths.map((p) => photoUrl(supabase, p)).filter((u): u is string => Boolean(u));
+const src = srcs[0] ?? null;
 const isOwner = user?.id === review.author_id;
 const hasExtras = review.categories.some((c) => !c.core) && review.categories.some((c) => c.core);
 const full = Math.floor(review.og_score);
@@ -23,7 +25,14 @@ const author = (review.author as { display_name: string } | null)?.display_name;
 ---
 <Base title={`${review.sandwich} at ${review.restaurant}`} description={`${review.og_score}/10. ${review.intro.slice(0, 140)}`} image={src} nav={false}>
   <div class="media">
-    {src ? <img class="photo" src={src} alt={`${review.sandwich} from ${review.restaurant}`} /> : <div class="photo-empty"><img src="/logo-csr.png" alt="" /></div>}
+    {srcs.length ? (
+      <div class="gallery" data-gallery tabindex="0" aria-label={`${srcs.length} photo${srcs.length > 1 ? "s" : ""}`}>
+        {srcs.map((u, i) => (
+          <img class="photo" src={u} alt={`${review.sandwich} from ${review.restaurant}, photo ${i + 1} of ${srcs.length}`} loading={i ? "lazy" : "eager"} />
+        ))}
+      </div>
+    ) : <div class="photo-empty"><img src="/logo-csr.png" alt="" /></div>}
+    {srcs.length > 1 && <span class="count" aria-hidden="true"><span data-gallery-index>1</span>/{srcs.length}</span>}
     <a href="/" class="btn icon float left" aria-label="Back to feed"><Icon name="back" size={20} /></a>
     <button type="button" class="btn icon float right" aria-label="Share" data-share><Icon name="share" size={20} /></button>
   </div>
@@ -91,6 +100,13 @@ const author = (review.author as { display_name: string } | null)?.display_name;
   </div>
 </Base>
 <script>
+  const gallery = document.querySelector<HTMLElement>("[data-gallery]");
+  const galleryIndex = document.querySelector<HTMLElement>("[data-gallery-index]");
+  if (gallery && galleryIndex) {
+    gallery.addEventListener("scroll", () => {
+      galleryIndex.textContent = String(Math.round(gallery.scrollLeft / gallery.clientWidth) + 1);
+    }, { passive: true });
+  }
   const copyBtn = document.querySelector<HTMLButtonElement>("[data-copy]");
   const caption = document.querySelector<HTMLTextAreaElement>("#caption");
   copyBtn?.addEventListener("click", async () => {
@@ -120,9 +136,38 @@ const author = (review.author as { display_name: string } | null)?.display_name;
     max-width: 560px;
     margin: 0 auto;
   }
-  .media > .photo,
-  .media > .photo-empty {
-    height: clamp(200px, 55vw, 300px);
+  .media > .photo-empty,
+  .gallery {
+    height: clamp(260px, 80vw, 420px);
+  }
+  .gallery {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .gallery::-webkit-scrollbar {
+    display: none;
+  }
+  .gallery:focus-visible {
+    outline: 3px solid var(--bun);
+    outline-offset: -3px;
+  }
+  .gallery > .photo {
+    flex: 0 0 100%;
+    height: 100%;
+    scroll-snap-align: center;
+  }
+  .count {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--ground);
+    font-size: 0.75rem;
+    font-weight: 700;
   }
   .float {
     position: absolute;

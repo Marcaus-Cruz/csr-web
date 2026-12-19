@@ -27,6 +27,7 @@ export type Database = {
           alt_score: number;
           hashtags: string[];
           photo_path: string | null;
+          photos: string[];
           created_at: string;
           updated_at: string;
         };
@@ -43,6 +44,7 @@ export type Database = {
           alt_score: number;
           hashtags?: string[];
           photo_path?: string | null;
+          photos?: string[];
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["reviews"]["Insert"]>;

@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { parseReviewForm } from "@/lib/form";
-import { DEFAULT_HASHTAGS, reviewInput } from "@/lib/review";
+import { DEFAULT_HASHTAGS, MAX_PHOTOS, reviewInput } from "@/lib/review";
 import { scoreReview } from "@/lib/score";
 import { randomSuffix, reviewSlug } from "@/lib/slug";
 import { PHOTO_BUCKET } from "@/lib/supabase";
@@ -23,22 +23,27 @@ export const POST: APIRoute = async ({ locals, request }) => {
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the form and try again");
   const input = parsed.data;
 
-  const photo = form.get("photo");
-  const hasPhoto = photo instanceof File && photo.size > 0;
-  if (hasPhoto && !PHOTO_TYPES[photo.type]) return fail("Photos must be JPEG, PNG or WebP");
-  if (hasPhoto && photo.size > MAX_PHOTO_BYTES) return fail("Photos must be under 5 MB");
+  const photos = form.getAll("photo").filter((p): p is File => p instanceof File && p.size > 0);
+  if (photos.length > MAX_PHOTOS) return fail(`Add up to ${MAX_PHOTOS} photos`);
+  if (photos.some((p) => !PHOTO_TYPES[p.type])) return fail("Photos must be JPEG, PNG or WebP");
+  if (photos.some((p) => p.size > MAX_PHOTO_BYTES)) return fail("Each photo must be under 5 MB");
 
   const { categories, ogScore, altScore } = scoreReview(input.categories);
   const hashtags = [...new Set([...input.hashtags, ...DEFAULT_HASHTAGS])];
   const id = crypto.randomUUID();
 
-  let photoPath: string | null = null;
-  if (hasPhoto) {
-    photoPath = `${user.id}/${id}.${PHOTO_TYPES[photo.type]}`;
-    const { error } = await supabase.storage
-      .from(PHOTO_BUCKET)
-      .upload(photoPath, photo, { contentType: photo.type, upsert: false });
-    if (error) return fail("Couldn't upload the photo. Try a smaller one.", 500);
+  const photoPaths = photos.map((p, i) => `${user.id}/${id}-${i + 1}.${PHOTO_TYPES[p.type]}`);
+  const removePhotos = async () => {
+    if (photoPaths.length) await supabase.storage.from(PHOTO_BUCKET).remove(photoPaths);
+  };
+  const uploads = await Promise.all(
+    photos.map((p, i) =>
+      supabase.storage.from(PHOTO_BUCKET).upload(photoPaths[i]!, p, { contentType: p.type, upsert: false }),
+    ),
+  );
+  if (uploads.some((u) => u.error)) {
+    await removePhotos();
+    return fail("Couldn't upload the photos. Try fewer or smaller ones.", 500);
   }
 
   // Slugs are unique; on a clash (same place and sandwich), add a short suffix and retry.
@@ -56,11 +61,12 @@ export const POST: APIRoute = async ({ locals, request }) => {
       og_score: ogScore,
       alt_score: altScore,
       hashtags,
-      photo_path: photoPath,
+      photo_path: photoPaths[0] ?? null,
+      photos: photoPaths,
     });
     if (!error) break;
     if (error.code !== "23505" || attempt === 3) {
-      if (photoPath) await supabase.storage.from(PHOTO_BUCKET).remove([photoPath]);
+      await removePhotos();
       return fail("Couldn't save the review. Try again.", 500);
     }
     slug = reviewSlug(input.restaurant, input.sandwich, randomSuffix());

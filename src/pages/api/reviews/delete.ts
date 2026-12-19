@@ -7,7 +7,8 @@ export const POST: APIRoute = async ({ locals, request, redirect }) => {
   if (!user || !id) return redirect("/", 303);
 
   // RLS limits both the delete and the photo removal to the signed-in owner.
-  const { data } = await supabase.from("reviews").delete().eq("id", id).select("photo_path").maybeSingle();
-  if (data?.photo_path) await supabase.storage.from(PHOTO_BUCKET).remove([data.photo_path]);
+  const { data } = await supabase.from("reviews").delete().eq("id", id).select("photo_path, photos").maybeSingle();
+  const paths = [...new Set([...(data?.photos ?? []), ...(data?.photo_path ? [data.photo_path] : [])])];
+  if (paths.length) await supabase.storage.from(PHOTO_BUCKET).remove(paths);
   return redirect("/me", 303);
 };
