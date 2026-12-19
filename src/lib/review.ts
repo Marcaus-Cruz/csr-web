@@ -9,6 +9,9 @@ export const CORE_CATEGORIES = [
 
 export const CORE_KEYS: readonly string[] = CORE_CATEGORIES.map((c) => c.key);
 
+/** Most photos one review can carry. Matches the check on reviews.photos. */
+export const MAX_PHOTOS = 10;
+
 export const DEFAULT_HASHTAGS = ["chickiesandy", "searchforthebestchickiesandyinamerica"] as const;
 
 const text = (max: number) => z.string().trim().max(max);

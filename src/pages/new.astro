@@ -1,7 +1,7 @@
 ---
 import Base from "@/layouts/Base.astro";
 import Icon from "@/components/Icon.astro";
-import { CORE_CATEGORIES, DEFAULT_HASHTAGS } from "@/lib/review";
+import { CORE_CATEGORIES, DEFAULT_HASHTAGS, MAX_PHOTOS } from "@/lib/review";
 
 const params = Astro.url.searchParams;
 const error = params.get("error");
@@ -10,7 +10,7 @@ const hit = params.get("hit") ?? "";
 const steps = ["Basics", "Rate it", "Write it up", "Finish"];
 ---
 <Base title="New review" nav={false}>
-  <form id="review-form" class="shell stack" method="post" action="/api/reviews" enctype="multipart/form-data" novalidate>
+  <form id="review-form" class="shell stack" method="post" action="/api/reviews" enctype="multipart/form-data" novalidate data-max-photos={MAX_PHOTOS}>
     <header class="progress">
       <a href="/" class="btn icon" aria-label="Cancel"><Icon name="close" size={18} /></a>
       <div class="grow">
@@ -34,11 +34,11 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
         <input class="field" id="sandwich" name="sandwich" required maxlength="80" autocomplete="off" />
       </div>
       <div>
-        <span class="label">Photo <span class="muted">(optional)</span></span>
+        <span class="label">Photos <span class="muted">(optional, up to {MAX_PHOTOS})</span></span>
         <label class="dropzone card">
-          <img data-preview alt="" hidden />
-          <span data-drop-text>Tap to add a photo</span>
-          <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="sr-only" data-photo />
+          <span class="thumbs" data-previews hidden></span>
+          <span data-drop-text>Tap to add photos</span>
+          <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" data-photo />
         </label>
       </div>
     </fieldset>
@@ -220,15 +220,37 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
     }
   });
 
-  // --- Photo preview ---
+  // --- Photo previews ---
+  const MAX_PHOTOS = Number(form.dataset["maxPhotos"]);
   const photo = form.querySelector<HTMLInputElement>("[data-photo]")!;
+  const previews = form.querySelector<HTMLElement>("[data-previews]")!;
   photo.addEventListener("change", () => {
-    const file = photo.files?.[0];
-    const img = form.querySelector<HTMLImageElement>("[data-preview]")!;
-    img.hidden = !file;
-    form.querySelector<HTMLElement>("[data-drop-text]")!.textContent = file ? "Change photo" : "Tap to add a photo";
-    if (file) img.src = URL.createObjectURL(file);
+    const files = [...(photo.files ?? [])];
+    previews.replaceChildren(
+      ...files.slice(0, MAX_PHOTOS).map((f) => Object.assign(document.createElement("img"), { src: URL.createObjectURL(f), alt: "" })),
+    );
+    previews.hidden = !files.length;
+    form.querySelector<HTMLElement>("[data-drop-text]")!.textContent = files.length
+      ? `${Math.min(files.length, MAX_PHOTOS)} photo${files.length > 1 ? "s" : ""} · tap to change`
+      : "Tap to add photos";
+    if (files.length > MAX_PHOTOS) fail(`Only the first ${MAX_PHOTOS} photos will be posted.`);
   });
+
+  // Phone photos are big. Shrink each to a 1600px JPEG so several fit in one upload.
+  async function shrink(file: File): Promise<Blob> {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      const canvas = Object.assign(document.createElement("canvas"), {
+        width: Math.round(bitmap.width * scale),
+        height: Math.round(bitmap.height * scale),
+      });
+      canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.85));
+    } catch {
+      return file;
+    }
+  }
 
   // --- Submit with fetch so errors show without losing the form. ---
   function fail(message: string) {
@@ -243,10 +265,14 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
     submit.disabled = true;
     submit.textContent = "Posting…";
     try {
-      const res = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } });
-      const body = (await res.json()) as { location?: string; error?: string };
-      if (body.location) return location.assign(body.location);
-      fail(body.error ?? "Couldn't save the review. Try again.");
+      const body = new FormData(form);
+      body.delete("photo");
+      const files = [...(photo.files ?? [])].slice(0, MAX_PHOTOS);
+      for (const [i, blob] of (await Promise.all(files.map(shrink))).entries()) body.append("photo", blob, `photo-${i + 1}.jpg`);
+      const res = await fetch(form.action, { method: "POST", body, headers: { Accept: "application/json" } });
+      const result = (await res.json()) as { location?: string; error?: string };
+      if (result.location) return location.assign(result.location);
+      fail(result.error ?? "Couldn't save the review. Try again.");
     } catch {
       fail("You seem to be offline. Try again.");
     }
@@ -311,8 +337,15 @@ const steps = ["Basics", "Rate it", "Write it up", "Finish"];
   .dropzone:focus-within {
     outline: 3px solid var(--bun);
   }
-  .dropzone img {
-    max-height: 220px;
+  .thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .thumbs img {
+    width: 72px;
+    height: 72px;
     border-radius: 12px;
     object-fit: cover;
   }
