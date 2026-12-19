@@ -6,8 +6,8 @@ create table public.instagram_connections (
   instagram_user_id text not null check (char_length(instagram_user_id) <= 64),
   username text not null check (char_length(username) <= 64),
   access_token text not null check (char_length(access_token) <= 1024),
-  token_expires_at timestamptz not null,
-  token_refreshed_at timestamptz not null default now(),
+  -- Null when the token never expires (Unified Login system-user tokens).
+  token_expires_at timestamptz,
   created_at timestamptz not null default now()
 );
 

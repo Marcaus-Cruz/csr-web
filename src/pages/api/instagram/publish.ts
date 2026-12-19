@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { listHitlist } from "@/lib/data";
 import { InstagramError, isExpiredTokenError, publishPhotos } from "@/lib/instagram/api";
 import { instagramCaption } from "@/lib/instagram/caption";
-import { getFreshConnection } from "@/lib/instagram/connection";
+import { getConnection } from "@/lib/instagram/connection";
 import { removeStagedPhotos, reviewPhotoPaths, stageInstagramPhotos, type StagedPhotos } from "@/lib/instagram/photos";
 
 /** Posts one of the signed-in user's reviews to their connected Instagram account. Answers with JSON. */
@@ -20,7 +20,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
 
   let staged: StagedPhotos | null = null;
   try {
-    const connection = await getFreshConnection(supabase, user.id);
+    const connection = await getConnection(supabase, user.id);
     const hitlist = (await listHitlist(supabase, user.id)).filter((item) => !item.hit_at).map((item) => item.name);
     staged = await stageInstagramPhotos(supabase, user.id, photoPaths);
     const post = await publishPhotos({

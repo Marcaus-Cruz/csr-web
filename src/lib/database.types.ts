@@ -76,8 +76,7 @@ export type Database = {
           instagram_user_id: string;
           username: string;
           access_token: string;
-          token_expires_at: string;
-          token_refreshed_at: string;
+          token_expires_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -85,8 +84,7 @@ export type Database = {
           instagram_user_id: string;
           username: string;
           access_token: string;
-          token_expires_at: string;
-          token_refreshed_at?: string;
+          token_expires_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["instagram_connections"]["Insert"]>;
         Relationships: [];

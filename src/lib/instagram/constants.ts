@@ -1,10 +1,12 @@
-/** Instagram API with Instagram Login. Docs: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login */
+/**
+ * Instagram API with Unified Login (new Meta apps can no longer use Instagram Login).
+ * Permissions come from the Facebook Login for Business configuration, not from a scope parameter.
+ * Docs: https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide
+ */
 export const INSTAGRAM = Object.freeze({
   API_VERSION: "v27.0",
-  GRAPH_HOST: "https://graph.instagram.com",
-  AUTHORIZE_URL: "https://www.instagram.com/oauth/authorize",
-  TOKEN_URL: "https://api.instagram.com/oauth/access_token",
-  SCOPES: Object.freeze(["instagram_business_basic", "instagram_business_content_publish"]),
+  GRAPH_HOST: "https://graph.facebook.com",
+  AUTHORIZE_URL: "https://www.facebook.com/v27.0/dialog/oauth",
   CALLBACK_PATH: "/api/instagram/callback",
   STATE_COOKIE: "instagram_oauth_state",
   STATE_MAX_AGE_SECONDS: 10 * 60,
@@ -23,8 +25,6 @@ export const INSTAGRAM_LIMITS = Object.freeze({
 });
 
 export const INSTAGRAM_TIMING = Object.freeze({
-  /** Long-lived tokens last 60 days; a refresh is allowed once the token is a day old. */
-  MIN_TOKEN_AGE_FOR_REFRESH_MS: 24 * 60 * 60 * 1000,
   STATUS_POLL_INTERVAL_MS: 2000,
   STATUS_POLL_TIMEOUT_MS: 60_000,
 });
@@ -46,6 +46,7 @@ export const INSTAGRAM_NOTICE = Object.freeze({
   DENIED: "denied",
   FAILED: "failed",
   NOT_CONFIGURED: "not-configured",
+  NO_ACCOUNT: "no-account",
 });
 
 /** Notices shown in green rather than as an error. */
@@ -56,5 +57,6 @@ export const INSTAGRAM_NOTICE_TEXT: Readonly<Record<string, string>> = Object.fr
   [INSTAGRAM_NOTICE.DISCONNECTED]: "Instagram disconnected.",
   [INSTAGRAM_NOTICE.DENIED]: "Instagram connection was cancelled.",
   [INSTAGRAM_NOTICE.FAILED]: "Couldn't connect Instagram. Try again.",
-  [INSTAGRAM_NOTICE.NOT_CONFIGURED]: "Instagram isn't set up on this site yet (missing app ID or secret).",
+  [INSTAGRAM_NOTICE.NO_ACCOUNT]: "No Instagram account was shared. Connect again and pick your Instagram account.",
+  [INSTAGRAM_NOTICE.NOT_CONFIGURED]: "Instagram isn't set up on this site yet (missing Meta app ID, secret or login configuration).",
 });

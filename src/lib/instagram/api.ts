@@ -46,66 +46,53 @@ async function graphGet<T>(path: string, params: Record<string, string>): Promis
   return readJson<T>(await fetch(graphUrl(path, params)));
 }
 
-// Sign-in --------------------------------------------------------------------
+// Sign-in (Facebook Login for Business with a Unified Login configuration) ----
 
-export function authorizeUrl(appId: string, redirectUri: string, state: string): string {
+export function authorizeUrl(opts: { appId: string; configId: string; redirectUri: string; state: string }): string {
   const url = new URL(INSTAGRAM.AUTHORIZE_URL);
-  url.searchParams.set("client_id", appId);
-  url.searchParams.set("redirect_uri", redirectUri);
+  url.searchParams.set("client_id", opts.appId);
+  url.searchParams.set("config_id", opts.configId);
+  url.searchParams.set("redirect_uri", opts.redirectUri);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", INSTAGRAM.SCOPES.join(","));
-  url.searchParams.set("state", state);
-  url.searchParams.set("enable_fb_login", "false");
+  url.searchParams.set("override_default_response_type", "true");
+  url.searchParams.set("state", opts.state);
   return url.href;
 }
 
-export interface LongLivedToken {
+export interface AccessToken {
   accessToken: string;
-  expiresAt: Date;
+  /** Null for system-user tokens set to never expire. */
+  expiresAt: Date | null;
 }
 
-/** Trades the one-time sign-in code for a 60-day token. */
-export async function exchangeCode(opts: { appId: string; appSecret: string; redirectUri: string; code: string }): Promise<LongLivedToken> {
-  const shortLived = await readJson<{ data?: { access_token: string }[]; access_token?: string }>(
-    await fetch(INSTAGRAM.TOKEN_URL, {
-      method: "POST",
-      body: new URLSearchParams({
-        client_id: opts.appId,
-        client_secret: opts.appSecret,
-        grant_type: "authorization_code",
-        redirect_uri: opts.redirectUri,
-        code: opts.code.replace(/#_$/, ""),
-      }),
-    }),
-  );
-  const shortToken = shortLived.data?.[0]?.access_token ?? shortLived.access_token;
-  if (!shortToken) throw new InstagramError("Instagram didn't return a token");
-
-  const url = new URL(`${INSTAGRAM.GRAPH_HOST}/access_token`);
-  url.searchParams.set("grant_type", "ig_exchange_token");
-  url.searchParams.set("client_secret", opts.appSecret);
-  url.searchParams.set("access_token", shortToken);
-  return toLongLivedToken(await readJson<{ access_token: string; expires_in: number }>(await fetch(url.href)));
+/** Trades the one-time sign-in code for a Business Integration System User token. */
+export async function exchangeCode(opts: { appId: string; appSecret: string; redirectUri: string; code: string }): Promise<AccessToken> {
+  const body = await graphGet<{ access_token: string; expires_in?: number }>("oauth/access_token", {
+    client_id: opts.appId,
+    client_secret: opts.appSecret,
+    redirect_uri: opts.redirectUri,
+    code: opts.code,
+  });
+  if (!body.access_token) throw new InstagramError("Meta didn't return a token");
+  return {
+    accessToken: body.access_token,
+    expiresAt: body.expires_in ? new Date(Date.now() + body.expires_in * 1000) : null,
+  };
 }
 
-/** Extends a long-lived token by another 60 days. */
-export async function refreshToken(accessToken: string): Promise<LongLivedToken> {
-  const url = new URL(`${INSTAGRAM.GRAPH_HOST}/refresh_access_token`);
-  url.searchParams.set("grant_type", "ig_refresh_token");
-  url.searchParams.set("access_token", accessToken);
-  return toLongLivedToken(await readJson<{ access_token: string; expires_in: number }>(await fetch(url.href)));
-}
-
-function toLongLivedToken(body: { access_token: string; expires_in: number }): LongLivedToken {
-  return { accessToken: body.access_token, expiresAt: new Date(Date.now() + body.expires_in * 1000) };
-}
-
-export async function getAccount(accessToken: string): Promise<{ instagramUserId: string; username: string }> {
-  const me = await graphGet<{ user_id?: string; id: string; username: string }>("me", {
-    fields: "user_id,username",
+/** The Instagram account the user shared while signing in (the first, if they shared several). */
+export async function getAccount(accessToken: string): Promise<{ instagramUserId: string; username: string } | null> {
+  const { data } = await graphGet<{ data?: { id: string; username?: string }[] }>("me/assigned_instagram_accounts", {
+    fields: "id,username",
     access_token: accessToken,
   });
-  return { instagramUserId: me.user_id ?? me.id, username: me.username };
+  const account = data?.[0];
+  if (!account) return null;
+  const username =
+    account.username ??
+    (await graphGet<{ username?: string }>(account.id, { fields: "username", access_token: accessToken })).username ??
+    "";
+  return { instagramUserId: account.id, username };
 }
 
 // Publishing -----------------------------------------------------------------

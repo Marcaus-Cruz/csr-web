@@ -8,9 +8,11 @@ export default defineConfig({
   security: { checkOrigin: true },
   env: {
     schema: {
-      // Meta app > Instagram > API setup with Instagram login. Optional: without them the Instagram button stays hidden.
-      INSTAGRAM_APP_ID: envField.string({ context: "server", access: "secret", optional: true }),
-      INSTAGRAM_APP_SECRET: envField.string({ context: "server", access: "secret", optional: true }),
+      // Post to Instagram. Optional: without all three the Instagram buttons stay hidden.
+      // Meta app > App settings > Basic (app ID and secret); Use cases > Instagram API > API setup with Unified login (configuration ID).
+      META_APP_ID: envField.string({ context: "server", access: "secret", optional: true }),
+      META_APP_SECRET: envField.string({ context: "server", access: "secret", optional: true }),
+      META_LOGIN_CONFIG_ID: envField.string({ context: "server", access: "secret", optional: true }),
     },
   },
   vite: {
