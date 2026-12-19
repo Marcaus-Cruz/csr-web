@@ -72,6 +72,46 @@ export type Database = {
         Update: { name?: string; note?: string; hit_at?: string | null; review_id?: string | null };
         Relationships: [];
       };
+      instagram_connections: {
+        Row: {
+          user_id: string;
+          instagram_user_id: string;
+          username: string;
+          access_token: string;
+          token_expires_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          instagram_user_id: string;
+          username: string;
+          access_token: string;
+          token_expires_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["instagram_connections"]["Insert"]>;
+        Relationships: [];
+      };
+      instagram_posts: {
+        Row: {
+          id: string;
+          review_id: string;
+          user_id: string;
+          instagram_media_id: string;
+          permalink: string | null;
+          photo_count: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          review_id: string;
+          user_id?: string;
+          instagram_media_id: string;
+          permalink?: string | null;
+          photo_count: number;
+        };
+        Update: { permalink?: string | null };
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };
@@ -82,3 +122,5 @@ export type Database = {
 
 export type ReviewRow = Database["public"]["Tables"]["reviews"]["Row"];
 export type HitlistRow = Database["public"]["Tables"]["hitlist_items"]["Row"];
+export type InstagramConnectionRow = Database["public"]["Tables"]["instagram_connections"]["Row"];
+export type InstagramPostRow = Database["public"]["Tables"]["instagram_posts"]["Row"];

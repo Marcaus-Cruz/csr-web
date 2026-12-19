@@ -5,6 +5,9 @@ import { getReview, listHitlist } from "@/lib/data";
 import { photoUrl } from "@/lib/supabase";
 import { formatCaption } from "@/lib/caption";
 import { formatDate } from "@/lib/format";
+import { instagramAppConfig } from "@/lib/instagram/config";
+import { getInstagramAccount, getLatestInstagramPost } from "@/lib/instagram/connection";
+import { reviewPhotoPaths } from "@/lib/instagram/photos";
 
 const { slug = "" } = Astro.params;
 const { supabase, user } = Astro.locals;
@@ -22,6 +25,10 @@ const full = Math.floor(review.og_score);
 const half = review.og_score - full >= 0.25;
 const pips = Array.from({ length: 10 }, (_, i) => (i < full ? "full" : i === full && half ? "half" : "empty"));
 const author = (review.author as { display_name: string } | null)?.display_name;
+const instagramPost = await getLatestInstagramPost(supabase, review.id);
+const instagramAccount = isOwner && instagramAppConfig() ? await getInstagramAccount(supabase, user!.id) : null;
+const canConnectInstagram = isOwner && !instagramAccount && instagramAppConfig() !== null;
+const hasPhotos = reviewPhotoPaths(review).length > 0;
 ---
 <Base title={`${review.sandwich} at ${review.restaurant}`} description={`${review.og_score}/10. ${review.intro.slice(0, 140)}`} image={src} nav={false}>
   <div class="media">
@@ -84,6 +91,32 @@ const author = (review.author as { display_name: string } | null)?.display_name;
 
     {review.hashtags.length > 0 && <div class="row wrap tags">{review.hashtags.map((t) => <span class="tag">#{t}</span>)}</div>}
 
+    {instagramPost?.permalink && (
+      <a class="btn" href={instagramPost.permalink} target="_blank" rel="noopener"><Icon name="instagram" size={20} />View on Instagram</a>
+    )}
+
+    {instagramAccount && (
+      <section class="card instagram stack tight" aria-label="Post to Instagram">
+        <button
+          type="button"
+          class="btn"
+          data-instagram-post
+          data-review-id={review.id}
+          data-username={instagramAccount.username}
+          data-posted={instagramPost ? "true" : undefined}
+          disabled={!hasPhotos}
+        >
+          <Icon name="instagram" size={20} /><span>{instagramPost ? "Post to Instagram again" : "Post to Instagram"}</span>
+        </button>
+        <p class="muted small" data-instagram-status>
+          {hasPhotos ? `Posts the photos and caption to @${instagramAccount.username}.` : "Add a photo to post this review to Instagram."}
+        </p>
+      </section>
+    )}
+    {canConnectInstagram && (
+      <a class="btn ghost" href="/api/instagram/connect"><Icon name="instagram" size={20} />Connect Instagram to post this</a>
+    )}
+
     {isOwner && (
       <form method="post" action="/api/reviews/delete" data-confirm="Delete this review?">
         <input type="hidden" name="id" value={review.id} />
@@ -123,6 +156,46 @@ const author = (review.author as { display_name: string } | null)?.display_name;
     const data = { title: document.title, url: location.href };
     if (navigator.share) await navigator.share(data).catch(() => {});
     else await navigator.clipboard.writeText(location.href);
+  });
+  const instagramButton = document.querySelector<HTMLButtonElement>("[data-instagram-post]");
+  const instagramStatus = document.querySelector<HTMLElement>("[data-instagram-status]");
+  instagramButton?.addEventListener("click", async () => {
+    const { reviewId = "", username = "", posted } = instagramButton.dataset;
+    const question = posted
+      ? `This review is already on Instagram. Post it to @${username} again?`
+      : `Post this review to @${username} on Instagram now?`;
+    if (!confirm(question)) return;
+    const label = instagramButton.querySelector("span");
+    const say = (text: string) => {
+      if (instagramStatus) instagramStatus.textContent = text;
+    };
+    instagramButton.disabled = true;
+    if (label) label.textContent = "Posting…";
+    say("Sending photos to Instagram. This can take up to a minute.");
+    try {
+      const body = new FormData();
+      body.set("id", reviewId);
+      const response = await fetch("/api/instagram/publish", { method: "POST", body });
+      const result = (await response.json()) as { permalink?: string | null; error?: string; reconnect?: boolean };
+      if (!response.ok) throw Object.assign(new Error(result.error ?? "Couldn't post to Instagram."), { reconnect: result.reconnect });
+      if (label) label.textContent = "Posted";
+      if (instagramStatus) {
+        instagramStatus.textContent = "Posted to Instagram. ";
+        if (result.permalink) {
+          const link = document.createElement("a");
+          link.href = result.permalink;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = "Open the post";
+          instagramStatus.append(link);
+        }
+      }
+    } catch (error) {
+      instagramButton.disabled = false;
+      if (label) label.textContent = "Try again";
+      say(error instanceof Error ? error.message : "Couldn't post to Instagram.");
+      if ((error as { reconnect?: boolean }).reconnect) location.href = "/api/instagram/connect";
+    }
   });
   document.querySelectorAll<HTMLFormElement>("form[data-confirm]").forEach((f) =>
     f.addEventListener("submit", (e) => {
@@ -287,6 +360,12 @@ const author = (review.author as { display_name: string } | null)?.display_name;
     color: var(--ink);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  .instagram {
+    padding: 12px;
+  }
+  .instagram .small {
+    margin-top: 0;
   }
   .danger {
     color: var(--danger);

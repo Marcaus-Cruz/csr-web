@@ -292,6 +292,11 @@ textarea.field {
   font-weight: 600;
 }
 
+.notice.ok {
+  border-color: var(--lettuce);
+  color: var(--lettuce);
+}
+
 /* Range slider ------------------------------------------------------------ */
 
 input[type="range"] {
