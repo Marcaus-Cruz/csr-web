@@ -19,6 +19,10 @@ Chicken sandwich reviews, rated crunch by crunch. Anyone can browse everyone's r
 | `/new` | Four-step review form (works without JavaScript too). |
 | `/hitlist` | Places you want to try; mark them hit, then review them. |
 
+## Installing it as an app
+
+`public/manifest.webmanifest` and the icons beside it make the site installable, and it opens full screen from its own icon. On iPhone: Safari, Share, **Add to Home Screen**. On Android: Chrome menu, **Install app** (or **Add to Home screen**). On a computer: the install icon in Chrome's or Edge's address bar. Nothing is stored offline, so the app always shows the latest deploy.
+
 ## Setup
 
 1. Create a Supabase project. In **SQL Editor**, run `supabase/migrations/20261219000000_init.sql` (or `npx supabase db push` with the CLI).
